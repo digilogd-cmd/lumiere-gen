@@ -578,7 +578,7 @@ function feed(t,cls){const f=$("#feed");const d=document.createElement("div");d.
  f.prepend(d);while(f.children.length>18)f.removeChild(f.lastChild)}
 
 // ───── 내 차례 신호(2026-10-07: "멈춰 있으면 사용자들이 모를 것 같다") + 일하는 중 표시
-var lastEvT=0,titleBlink=null,baseTitle=document.title;
+var lastEvT=0,titleBlink=null,baseTitle=document.title;var CLAUDE_OK=null;
 function chime(){try{const a=new (window.AudioContext||window.webkitAudioContext)();[[880,0],[1175,.18]].forEach(([f,t])=>{const o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.type="sine";
  g.gain.setValueAtTime(0,a.currentTime+t);g.gain.linearRampToValueAtTime(.18,a.currentTime+t+.02);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+t+.5);o.connect(g).connect(a.destination);o.start(a.currentTime+t);o.stop(a.currentTime+t+.55)})}catch(e){}}
 function yourTurn(on,msg){if(titleBlink){clearInterval(titleBlink);titleBlink=null;document.title=baseTitle}
@@ -807,7 +807,9 @@ $("#setBtn").onclick=openSettings;$("#setClose").onclick=()=>$("#setModal").clas
 $("#setSave").onclick=async()=>{const values={};document.querySelectorAll("#setBody [data-path]").forEach(i=>{if(i.value!==i.dataset.orig)values[i.dataset.path]=i.value});
  if(!Object.keys(values).length){$("#setMsg").textContent="바뀐 값이 없어요.";return}
  const r=await post("/api/settings",{values});if(!r.ok){$("#setMsg").textContent=(await r.json()).detail;return}
- $("#setMsg").textContent=`저장했어요(${Object.keys(values).length}개) — 다음 제작부터 적용됩니다.`;document.querySelectorAll("#setBody [data-path]").forEach(i=>i.dataset.orig=i.value)};
+ $("#setMsg").textContent=`저장했어요(${Object.keys(values).length}개) — 다음 제작부터 적용됩니다.`;document.querySelectorAll("#setBody [data-path]").forEach(i=>i.dataset.orig=i.value);
+ if(Object.keys(values).some(k=>k.startsWith("브랜드."))){setTimeout(()=>location.reload(),500);return}
+ loadBrand()};
 
 // 대시보드가 새로 바뀌면 스스로 새로고침
 let pageVer=null;setInterval(async()=>{try{const v=(await (await fetch("/api/version")).json()).v;if(pageVer===null)pageVer=v;
@@ -850,10 +852,11 @@ async function obFinish(){const who=obA["호칭"]||"";obSay(`고맙습니다${wh
 $("#obClose").onclick=()=>$("#obModal").classList.remove("show");
 async function loadClaude(){let r;try{r=await (await fetch("/api/claude")).json()}catch(e){return}const b=$("#claudeBadge");b.className="";
  if(r.ok===null){b.innerHTML="<i></i>Claude 확인 중";setTimeout(loadClaude,4000);return}
- if(!r.ok){b.className="bad";b.innerHTML="<i></i>Claude 연결 안 됨";b.title=r.msg+" — README.txt 를 봐 주세요";return}
+ if(!r.ok){CLAUDE_OK=false;b.className="bad";b.innerHTML="<i></i>Claude 연결 안 됨";b.title=r.msg+" — 눌러서 로그인 방법 보기";return}
+ CLAUDE_OK=true;
  if(r.style_synced){b.className="ok sync";b.innerHTML="<i></i>✦ Claude 싱크 · 내 스타일";b.title=`Claude 연결됨(${r.version}) · 첫 만남에서 들려준 스타일로 만들어요. 누르면 첫 만남을 다시 할 수 있어요.`}
  else{b.className="ok";b.innerHTML="<i></i>Claude 연결됨 · 첫 만남 하기";b.title=`Claude 연결됨(${r.version}). 누르면 제작 팀장과 첫 만남(스타일 설정)을 시작해요.`}}
-$("#claudeBadge").onclick=()=>openOnboarding();
+$("#claudeBadge").onclick=()=>{if(CLAUDE_OK===false){alert("대화 두뇌(Claude Code) 로그인이 필요해요.\n\n터미널에서  claude  를 실행한 뒤  /login  을 입력해 로그인해 주세요.\n영상 제작 자체는 설정의 두뇌(내 PC 모델)로 계속 돌아갑니다.");return}openOnboarding()};
 async function loadBrand(){try{const b=await (await fetch("/api/brand")).json();const c=$("#brainChip");
  c.textContent="두뇌 "+(b.brain||"?");c.title="지금 쓰는 두뇌(AI): "+(b.brain||"알 수 없음")+" · 눌러서 설정";c.onclick=()=>openSettings()}catch(e){}}
 setTimeout(async()=>{await loadClaude();loadBrand();try{const o=await (await fetch("/api/onboarding")).json();if(!o.done&&!qs.get("show")&&!qs.get("demo"))openOnboarding()}catch(e){}},900);

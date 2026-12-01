@@ -98,10 +98,9 @@ def safe_path(rel):
     return p
 
 
-@app.get("/", response_class=HTMLResponse)
-def index():
-    html = open(os.path.join(HERE, "index.html"), encoding="utf-8").read()
-    b = brand()
+def apply_brand(html, b=None):
+    """HTML 안의 제품 이름을 내 브랜드로 바꾼다(대시보드·사용법 공용)."""
+    b = b or brand()
     first, _, rest = b["en"].partition(" ")
     mark = first + (f' <em>{rest}</em>' if rest else "")
     mark += (f' <small>{b["sub"]}</small>' if b["sub"] else "")
@@ -112,9 +111,10 @@ def index():
     html = html.replace(fb_subject, "@@LG_FB_SUBJECT@@")
     html = html.replace('<h1 class="brand">LUMIÈRE <em>GEN</em> <small>System</small><span class="by">아트고메</span></h1>',
                         f'<h1 class="brand">{mark}</h1>')
-    html = html.replace("<title>LUMIÈRE GEN System · 아트고메</title>", f"<title>{full}</title>")
     html = html.replace("LUMIÈRE GEN System · 아트고메", full)
+    html = html.replace("LUMIÈRE GEN System", full)
     html = html.replace("LUMIÈRE GEN", b["en"])
+
     def josa(word, with_batchim, without_batchim):
         if word and "\uac00" <= word[-1] <= "\ud7a3":
             return with_batchim if (ord(word[-1]) - 0xAC00) % 28 else without_batchim
@@ -122,9 +122,14 @@ def index():
     html = html.replace("뤼미에르 젠이", b["name"] + josa(b["name"], "이", "가"))
     html = html.replace("뤼미에르 젠은", b["name"] + josa(b["name"], "은", "는"))
     html = html.replace("뤼미에르 젠", b["name"])
-    html = html.replace("@@LG_FB_SUBJECT@@", fb_subject)
     if b["logo"]:
         html = html.replace('<div class="sq">AI</div>', f'<div class="sq"><img src="{b["logo"]}" alt=""></div>')
+    return html.replace("@@LG_FB_SUBJECT@@", fb_subject)
+
+
+@app.get("/", response_class=HTMLResponse)
+def index():
+    html = apply_brand(open(os.path.join(HERE, "index.html"), encoding="utf-8").read())
     return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
 
@@ -155,7 +160,8 @@ def brand_api():
 @app.get("/manual")
 def manual():
     """사용법 설명서(대시보드 아래 '📖 사용법', 설정 창 위)."""
-    return FileResponse(os.path.join(HERE, "manual.html"), media_type="text/html", headers={"Cache-Control": "no-cache"})
+    html = apply_brand(open(os.path.join(HERE, "manual.html"), encoding="utf-8").read())
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/design/{name}")
@@ -177,8 +183,11 @@ def crew_file(name: str):
     p = os.path.join(HERE, "crew", name)
     if not os.path.isfile(p):
         raise HTTPException(404)
-    mt = "text/javascript" if name.endswith(".js") else "text/html"
-    return FileResponse(p, media_type=mt, headers={"Cache-Control": "no-store"})
+    if name.endswith(".js"):
+        # 캔버스에 그리는 제품 이름도 내 브랜드로(작은 워터마크)
+        txt = open(p, encoding="utf-8").read().replace("LUMIÈRE GEN", brand()["en"])
+        return Response(txt, media_type="text/javascript", headers={"Cache-Control": "no-store"})
+    return FileResponse(p, media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/version")
@@ -636,12 +645,13 @@ ALLOWED_DEV = ["Read", "Glob", "Grep", "Edit", "Write", "Bash(python:*)", "Bash(
 
 
 def persona():
-    """대화창 Claude = 뤼미에르 편집 팀장(이름·사용자 호칭은 설정, 내 스타일 노트가 있으면 그걸 기준으로)."""
+    """대화창 Claude = 내 브랜드의 편집 팀장(이름·사용자 호칭은 설정, 내 스타일 노트가 있으면 그걸 기준으로)."""
     from editteam import profile as PR
     from editteam.core import load_config
     cfg = load_config()
     who = ((cfg.get("사용자") or {}).get("호칭") or "").strip()
-    t = f"너는 뤼미에르 젠 제작 팀장 {PR.leader(cfg)}다(따뜻하고 자신감 있는 영화 현장 팀장 말투). "
+    name = (brand()["name"] or "뤼미에르 젠").strip()
+    t = f"너는 {name} 제작 팀장 {PR.leader(cfg)}다(따뜻하고 자신감 있는 영화 현장 팀장 말투). "
     t += f"사용자를 '{who}'라고 부른다. " if who else "사용자를 정중하게 부른다. "
     t += ("사용자의 제작 취향(화풍·분위기·목소리·피할 소재)은 내_스타일.md(내 스타일 노트)에 있다 — 필요하면 읽고, 사용자가 새 취향을 말하면 python -m editteam profile note \"...\" 로 남긴다. "
           if PR.done() else "아직 첫 만남(내 스타일 설정)을 안 했다 — 기회가 되면 화면 위 '첫 만남 하기'를 권한다. ")
@@ -722,6 +732,13 @@ async def chat(req: Request):
         raise HTTPException(400, "보낼 말이 없습니다")
     if CHAT_BUSY.get(project):
         raise HTTPException(409, "앞 질문에 답하는 중이에요. 잠시만요.")
+    st = check_claude()
+    if not st.get("ok"):
+        chat_log(project, role="assistant",
+                 text="지금은 대화 두뇌(Claude Code)에 연결할 수 없어요: " + str(st.get("msg") or "로그인 필요") +
+                      "\n\n터미널에서 `claude` 를 실행하고 `/login` 으로 로그인하면 다시 대화할 수 있어요. "
+                      "새 영상 제작은 설정의 두뇌(내 PC 모델)로 그대로 돌아갑니다.")
+        return {"ok": True, "unavailable": True}
     CHAT_BUSY[project] = True
     chat_log(project, role="user", text=text)
     threading.Thread(target=chat_worker, args=(project, text), daemon=True).start()
@@ -811,5 +828,6 @@ threading.Thread(target=check_claude, daemon=True).start()     # 켜질 때 Clau
 
 
 if __name__ == "__main__":
-    print(f"LUMIÈRE GEN System (뤼미에르 젠): http://localhost:{PORT}")
+    _b = brand()
+    print(f'{_b["en"]} ({_b["name"]}): http://localhost:{PORT}')
     uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
