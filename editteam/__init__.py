@@ -36,7 +36,10 @@ if _sys.platform != "win32" and not getattr(_sp.Popen, "_editteam_posix", False)
     if _sys.platform == "darwin":                   # Finder 에서 켠 앱은 PATH 에 Homebrew 가 없다 → ffmpeg·node·npx 를 못 찾는 일 방지
         import os as _os
         _p = _os.environ.get("PATH", "")
-        _os.environ["PATH"] = _os.pathsep.join([d for d in ("/opt/homebrew/bin", "/usr/local/bin") if d not in _p.split(_os.pathsep)] + [_p])
+        # 기본 Homebrew ffmpeg 는 libass(자막)·freetype(글자)가 빠진 빌드가 있어 ass 필터에서 멈춘다.
+        # ffmpeg-full(keg-only)이 있으면 먼저 쓰게 한다 — 없으면 그냥 건너뛴다.
+        _extra = ("/opt/homebrew/opt/ffmpeg-full/bin", "/opt/homebrew/bin", "/usr/local/bin")
+        _os.environ["PATH"] = _os.pathsep.join([d for d in _extra if d not in _p.split(_os.pathsep)] + [_p])
 
     import unicodedata as _ud                     # 맥 파일 이름의 풀어 쓴 한글(NFD)을 붙여 쓴 한글(NFC)로 — 프로젝트 이름 비교가 어긋나지 않게
     _sys.argv[:] = [_ud.normalize("NFC", x) for x in _sys.argv]

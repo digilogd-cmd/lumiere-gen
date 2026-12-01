@@ -8,6 +8,13 @@ from . import design as _D
 
 # (경로, 제목, 종류, 선택지[(값, 이름)] 또는 None, 도움말, 묶음)
 FIELDS = [
+    ("브랜드.이름", "브랜드 이름(한글)", "text", None,
+     "대시보드 제목·상단·첫 화면에 쓰는 내 브랜드 이름(예: 쌤툴 스튜디오)", "브랜드"),
+    ("브랜드.영문", "브랜드 영문", "text", None,
+     "상단 큰 글씨. 마지막 낱말이 앰버색으로 강조됩니다(예: SSAMTOOL STUDIO)", "브랜드"),
+    ("브랜드.부제", "브랜드 부제", "text", None, "큰 글씨 옆에 붙는 짧은 문구(예: Video Lab)", "브랜드"),
+    ("브랜드.로고", "브랜드 로고(PNG)", "text", None,
+     "대시보드 왼쪽 위 타일에 넣을 그림. 예: 내_로고/로고.png — 비우면 'AI' 글자", "브랜드"),
     ("두뇌.기본", "두뇌(판단하는 AI)", "select",
      [("claude", "Claude — 내 Claude Code 로그인(추가 비용 없음)"), ("codex", "Codex — 내 ChatGPT 로그인(코덱스 CLI, 추가 비용 없음·시험 중)"),
       ("openai", "OpenAI — 내 API 키(.env, 쓴 만큼 요금)"),
@@ -18,8 +25,8 @@ FIELDS = [
     ("두뇌.codex_모델", "Codex 모델", "text", None, "비우면 내 코덱스 설정의 모델(예: gpt-6.1-sol). 안 되는 모델이면 gpt-5.5로 자동 대체", "두뇌"),
     ("두뇌.openai_모델", "OpenAI 모델", "text", None, "예: gpt-4.1", "두뇌"),
     ("두뇌.gemini_모델", "Gemini 모델", "text", None, "예: gemini-2.5-flash", "두뇌"),
-    ("두뇌.local_주소", "내 PC 모델 주소", "text", None, "Ollama 기본: http://localhost:11434/v1", "두뇌"),
-    ("두뇌.local_모델", "내 PC 모델 이름", "text", None, "예: qwen2.5:14b", "두뇌"),
+    ("두뇌.local_주소", "내 PC 모델 주소", "text", None, "LM Studio: http://localhost:1234/v1 · Ollama: http://localhost:11434/v1", "두뇌"),
+    ("두뇌.local_모델", "내 PC 모델 이름", "text", None, "LM Studio에 보이는 이름 그대로(예: qwen/qwen3.8-27b)", "두뇌"),
     ("디자인.팔레트", "컬러 팔레트 — 자막·모션그래픽", "visual",
      [(k, f"{k} {v['name']}", v["desc"], f"/design/pal_{k}.jpg") for k, v in _D.PALETTES.items()],
      "영상 톤에 맞춰 고르세요. 자막 상자·모션 카드·인트로·REPORT가 모두 같은 색 묶음을 씁니다.", "디자인"),
@@ -132,7 +139,8 @@ def save(values):
 
 # ---------------------------------------------------------------- 프리셋(장르·채널별 설정 묶음)
 PRESETS = os.path.join(ROOT, "프리셋")
-SKIP_IN_PRESET = ("채널.이름", "채널.로고", "채널.자료페이지")
+SKIP_IN_PRESET = ("채널.이름", "채널.로고", "채널.자료페이지",
+                  "브랜드.이름", "브랜드.영문", "브랜드.부제", "브랜드.로고")
 
 
 def _safe(name):

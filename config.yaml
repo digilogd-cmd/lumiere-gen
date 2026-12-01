@@ -7,6 +7,13 @@
   이름: ""                       # 내 채널 이름(설정 창) — 썸네일 구석 글자(로고가 없을 때)
   로고: ""                       # 썸네일 좌하단 로고 PNG(검정 배경+흰 심볼). 비우면 채널 이름, 그것도 없으면 아무것도 안 그림
 
+# 내 브랜드(대시보드 제목·상단 로고·첫 화면) — 개인 사용용. 대시보드 [설정]에서 바로 바꿀 수 있다.
+브랜드:
+  이름: 쌤툴 스튜디오             # 상단 오른쪽 작은 글씨·브라우저 제목
+  영문: SSAMTOOL STUDIO          # 상단 큰 글씨(마지막 낱말이 앰버색)
+  부제: Video Lab                # 큰 글씨 옆 작은 글씨
+  로고: ""                       # 예: 내_로고/로고.png — 비우면 'AI' 타일
+
 # 제작 팀장(대화창에서 사용자와 이야기하는 AI의 이름 — 설정 창에서 바꿀 수 있음)
 팀장:
   이름: 오귀스트                 # 뤼미에르 젠 제작 팀장(형 오귀스트 뤼미에르). 에디트의 팀장은 루이
@@ -28,11 +35,11 @@
 
 # 두뇌(AI) — Task마다 다르게 고를 수 있음. claude | codex | openai | gemini | local
 두뇌:
-  기본: claude
+  기본: local                    # 내 PC 모델(LM Studio). Claude 로그인이 살아 있으면 claude 로 바꾸면 더 정확해진다
   claude_모델: sonnet
-  local_주소: http://localhost:11434/v1   # Ollama/LM Studio OpenAI 호환 주소
-  local_모델: qwen2.5:14b
-  task별: {}                     # 예: { gen_board: claude, titles_desc: local }
+  local_주소: http://localhost:1234/v1   # LM Studio(OpenAI 호환). Ollama면 http://localhost:11434/v1
+  local_모델: qwen/qwen3.8-27b           # LM Studio에 받아 둔 모델 이름 그대로
+  task별: {}         # 일부만 다른 두뇌로: 예 { gen_board: claude } — 실패하면 기본 두뇌로 자동 전환
 
 # 생성형 — 이미지·영상·음악·목소리는 Claude가 크롬으로 Google Flow·AI Studio·Flow Music을 움직여 만든다(API 안 씀)
 생성:

@@ -16,6 +16,45 @@ WORK = os.path.join(ROOT, "work")
 PORT = int(os.environ.get("EDITTEAM_PORT", "8431"))   # 뤼미에르 젠 = 8431 (에디트 8430과 동시에 켤 수 있게)
 app = FastAPI(title="LUMIÈRE GEN System · 아트고메")
 
+BRAND_FALLBACK = {"name": "쌤툴 스튜디오", "en": "SSAMTOOL STUDIO", "sub": "Video Lab"}
+
+
+def brand():
+    """대시보드 브랜드 값(config.yaml 의 브랜드 + 설정.json 덮어쓰기)."""
+    from editteam.core import load_config
+    try:
+        b = load_config().get("브랜드") or {}
+    except Exception:
+        b = {}
+    ko = str(b.get("이름") or BRAND_FALLBACK["name"]).strip()
+    en = str(b.get("영문") or BRAND_FALLBACK["en"]).strip()
+    sub = str(b.get("부제") or BRAND_FALLBACK["sub"]).strip()
+    logo = str(b.get("로고") or "").strip()
+    path, url = "", ""
+    if logo:
+        path = logo if os.path.isabs(logo) else os.path.join(ROOT, logo)
+        if os.path.isfile(path):
+            url = "/brand/logo?v=%d" % int(os.path.getmtime(path))
+        else:
+            path = ""
+    return {"name": ko, "en": en, "sub": sub, "logo": url, "logo_path": path}
+
+
+BRAIN_KO = {"claude": "Claude", "codex": "Codex", "openai": "OpenAI", "gemini": "Gemini", "local": "내 PC"}
+
+
+def brain_label(cfg):
+    """지금 기본으로 쓰는 두뇌 + 모델 이름(대시보드 상단 칩)."""
+    b = cfg.get("두뇌") or {}
+    name = b.get("기본") or "claude"
+    model = str(b.get(f"{name}_모델") or "").strip()
+    label = BRAIN_KO.get(name, name) + (f" · {model}" if model else "")
+    split = b.get("task별") or {}
+    if split:
+        label += f" (+{len(split)}개 일부)"
+    return label
+
+
 # ── 보안(2026-10-07 출시 점검 A10): 이 PC의 브라우저에서 이 대시보드 페이지로 연 요청만 받는다.
 #   - Host 가 localhost/127.0.0.1 이 아니면 거절(DNS 리바인딩 방지)
 #   - 바꾸는 요청(POST 등)은 Origin 이 이 대시보드일 때만 + JSON 본문만(다른 사이트의 몰래 보내는 폼·text/plain 요청 차단)
@@ -61,7 +100,56 @@ def safe_path(rel):
 
 @app.get("/", response_class=HTMLResponse)
 def index():
-    return HTMLResponse(open(os.path.join(HERE, "index.html"), encoding="utf-8").read(), headers={"Cache-Control": "no-store"})
+    html = open(os.path.join(HERE, "index.html"), encoding="utf-8").read()
+    b = brand()
+    first, _, rest = b["en"].partition(" ")
+    mark = first + (f' <em>{rest}</em>' if rest else "")
+    mark += (f' <small>{b["sub"]}</small>' if b["sub"] else "")
+    mark += f'<span class="by">{b["name"]}</span>'
+    full = f'{b["en"]} · {b["name"]}'
+    # 의견 보내기는 원 제작팀에게 가므로 메일 제목의 제품 이름은 그대로 둔다
+    fb_subject = "[LUMIÈRE GEN 의견]"
+    html = html.replace(fb_subject, "@@LG_FB_SUBJECT@@")
+    html = html.replace('<h1 class="brand">LUMIÈRE <em>GEN</em> <small>System</small><span class="by">아트고메</span></h1>',
+                        f'<h1 class="brand">{mark}</h1>')
+    html = html.replace("<title>LUMIÈRE GEN System · 아트고메</title>", f"<title>{full}</title>")
+    html = html.replace("LUMIÈRE GEN System · 아트고메", full)
+    html = html.replace("LUMIÈRE GEN", b["en"])
+    def josa(word, with_batchim, without_batchim):
+        if word and "\uac00" <= word[-1] <= "\ud7a3":
+            return with_batchim if (ord(word[-1]) - 0xAC00) % 28 else without_batchim
+        return without_batchim
+    html = html.replace("뤼미에르 젠이", b["name"] + josa(b["name"], "이", "가"))
+    html = html.replace("뤼미에르 젠은", b["name"] + josa(b["name"], "은", "는"))
+    html = html.replace("뤼미에르 젠", b["name"])
+    html = html.replace("@@LG_FB_SUBJECT@@", fb_subject)
+    if b["logo"]:
+        html = html.replace('<div class="sq">AI</div>', f'<div class="sq"><img src="{b["logo"]}" alt=""></div>')
+    return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/brand/logo")
+def brand_logo():
+    """설정에서 고른 내 브랜드 로고(폴더 안 파일만)."""
+    p = brand()["logo_path"]
+    if not p or not os.path.isfile(p) or not os.path.realpath(p).startswith(os.path.realpath(ROOT)):
+        raise HTTPException(404)
+    return FileResponse(p, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/brand")
+def brand_api():
+    """브랜드 + 지금 쓰는 두뇌 이름(상단 칩·설정 화면용)."""
+    from editteam.core import load_config
+    try:
+        label = brain_label(load_config())
+    except Exception:
+        label = ""
+    d = brand()
+    d.pop("logo_path", None)
+    d["brain"] = label
+    return d
+
 
 
 @app.get("/manual")

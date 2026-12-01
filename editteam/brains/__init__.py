@@ -65,6 +65,11 @@ def run(P, task, inp, log_dir=None, brain=None):
         with open(hist, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     if not rec["ok"]:
+        primary = P.cfg["두뇌"].get("기본", "claude")
+        if name != primary:
+            # Task별로 고른 두뇌(예: 로컬)가 없거나 답이 안 되면 기본 두뇌로 이어서 만든다 — 마지막 단계에서 멈추지 않게
+            P.ev.log(f"두뇌({name}) 실패 → 기본 두뇌({primary})로 대신 시도", "warn")
+            return run(P, task, inp, log_dir=log_dir, brain=primary)
         raise BrainFailed(f"{task}: {errors[-1]}")
     if cp:
         c = jload(cp, {}) or {}

@@ -24,7 +24,13 @@ def chat_json(base, model, key, prompt, schema, system=None, timeout=1800):
                                  headers={"Content-Type": "application/json", **({"Authorization": f"Bearer {key}"} if key else {})})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         d = json.loads(r.read().decode("utf-8"))
-    txt = d["choices"][0]["message"]["content"]
+    msg = (d.get("choices") or [{}])[0].get("message") or {}
+    txt = (msg.get("content") or "").strip()
+    if not txt:
+        # 추론(reasoning) 모델은 구조화 출력을 reasoning_content 에만 넣기도 한다(LM Studio + Qwen 등)
+        txt = (msg.get("reasoning_content") or "").strip()
+    if not txt:
+        raise ValueError("두뇌가 빈 답을 보냈습니다(model=" + str(d.get("model") or model) + ")")
     m = re.search(r"\{.*\}", txt, re.S)
     out = json.loads(m.group(0) if m else txt)
-    return out, {"cost_usd": None, "model": model}
+    return out, {"cost_usd": None, "model": d.get("model") or model}

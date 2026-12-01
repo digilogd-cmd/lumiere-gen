@@ -55,7 +55,12 @@ def chrome_download_dir():
         base = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Google", "Chrome", "User Data")
     cands = []
     if os.path.isdir(base):
-        for prof in ["Default"] + sorted(x for x in os.listdir(base) if x.startswith("Profile ")):
+        try:
+            profiles = ["Default"] + sorted(x for x in os.listdir(base) if x.startswith("Profile "))
+        except OSError:
+            # 맥은 크롬 폴더 접근 권한이 없으면 여기서 멈춘다(TCC). 설정을 못 읽어도 제작은 계속돼야 한다.
+            profiles = []
+        for prof in profiles:
             pf = os.path.join(base, prof, "Preferences")
             if os.path.exists(pf):
                 try:

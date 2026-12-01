@@ -214,6 +214,9 @@ body.check #turn{display:flex}
 @keyframes beatDot{0%,100%{opacity:.25}50%{opacity:1}}
 #pvideo::cue,#video::cue{font:600 17px "Pretendard","Noto Sans KR",sans-serif;background:rgba(9,9,9,.6);color:#fff}
 #claudeBadge{font:600 11.5px var(--sans);border:1px solid var(--line2);border-radius:999px;padding:5px 11px;margin-right:10px;cursor:pointer;white-space:nowrap;color:var(--dim);background:transparent}
+#brainChip{font:600 11.5px var(--sans);border:1px solid var(--line2);border-radius:999px;padding:5px 11px;margin-right:8px;cursor:pointer;white-space:nowrap;color:var(--dim);background:transparent}
+#brainChip:hover{color:var(--text);border-color:var(--line3);background:var(--s2)}
+.mark .sq img{width:26px;height:26px;object-fit:contain;border-radius:4px}
 #claudeBadge.ok{color:#bff5d6;border-color:rgba(60,207,127,.45)}#claudeBadge.ok i{background:var(--ok)}#claudeBadge.sync{color:#ffe2a6;border-color:rgba(255,178,36,.55)}
 #claudeBadge i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--faint);margin-right:6px;vertical-align:1px}#claudeBadge.bad{color:#ffb3ad;border-color:rgba(255,59,48,.45)}#claudeBadge.bad i{background:var(--tally)}
 #obModal{z-index:65}#obModal .mbox{max-width:760px;padding:0;display:flex;flex-direction:column;height:min(860px,92vh)}
@@ -327,7 +330,7 @@ body.show .lt .t{font-size:38px}
       <div class="sq">AI</div>
       <div><h1 class="brand">LUMIÈRE <em>GEN</em> <small>System</small><span class="by">아트고메</span></h1><div class="sub" id="inputLab">입력 대기</div></div>
     </div>
-    <span id="beat"></span><button id="claudeBadge" title="Claude 연결 상태"><i></i>Claude 확인 중</button><div class="tally" id="lamp"><i></i><span id="lampTxt">STANDBY</span></div>
+    <span id="beat"></span><button id="brainChip" title="지금 쓰는 두뇌(AI) — 눌러서 설정">두뇌 확인 중</button><button id="claudeBadge" title="Claude 연결 상태"><i></i>Claude 확인 중</button><div class="tally" id="lamp"><i></i><span id="lampTxt">STANDBY</span></div>
     <div class="clock"><span class="cap">Elapsed</span><b id="elapsed">00:00:00</b></div>
   </header>
 
@@ -851,7 +854,9 @@ async function loadClaude(){let r;try{r=await (await fetch("/api/claude")).json(
  if(r.style_synced){b.className="ok sync";b.innerHTML="<i></i>✦ Claude 싱크 · 내 스타일";b.title=`Claude 연결됨(${r.version}) · 첫 만남에서 들려준 스타일로 만들어요. 누르면 첫 만남을 다시 할 수 있어요.`}
  else{b.className="ok";b.innerHTML="<i></i>Claude 연결됨 · 첫 만남 하기";b.title=`Claude 연결됨(${r.version}). 누르면 제작 팀장과 첫 만남(스타일 설정)을 시작해요.`}}
 $("#claudeBadge").onclick=()=>openOnboarding();
-setTimeout(async()=>{await loadClaude();try{const o=await (await fetch("/api/onboarding")).json();if(!o.done&&!qs.get("show")&&!qs.get("demo"))openOnboarding()}catch(e){}},900);
+async function loadBrand(){try{const b=await (await fetch("/api/brand")).json();const c=$("#brainChip");
+ c.textContent="두뇌 "+(b.brain||"?");c.title="지금 쓰는 두뇌(AI): "+(b.brain||"알 수 없음")+" · 눌러서 설정";c.onclick=()=>openSettings()}catch(e){}}
+setTimeout(async()=>{await loadClaude();loadBrand();try{const o=await (await fetch("/api/onboarding")).json();if(!o.done&&!qs.get("show")&&!qs.get("demo"))openOnboarding()}catch(e){}},900);
 (async()=>{const ps=await (await fetch("/api/projects")).json();const sel=$("#projSel");
  ps.forEach(x=>{const o=document.createElement("option");o.value=o.textContent=x.name;sel.appendChild(o)});
  sel.onchange=()=>{history.replaceState(null,"","?p="+enc(sel.value)+(qs.get("show")?"&show=1":""));connect(sel.value)};
