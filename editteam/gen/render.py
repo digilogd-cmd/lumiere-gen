@@ -36,29 +36,45 @@ def ease(u):
     return u * u * (3 - 2 * u)
 
 
+def glide(u):
+    """천천히 시작·끝나되 완전히 멈추지는 않는 곡선.
+    ease(스무스스텝)만 쓰면 컷마다 속도가 0으로 떨어져 '멈칫—출발'이 반복돼 덜컹거린다."""
+    u = min(1.0, max(0.0, u))
+    return 0.5 * u + 0.5 * ease(u)
+
+
 MOVES = ["in", "left", "out", "right"]
-K = 1.25            # 바탕 그림을 화면보다 25% 크게 준비(확대해도 흐려지지 않게)
-ZMAX = 1.12
+K = 1.25             # 바탕 그림을 화면보다 크게 준비(확대해도 흐려지지 않게)
+ZSPEED = 0.030       # 초당 확대 폭 — 샷 길이가 달라도 움직임 속도가 비슷하게
+ZSPAN_MIN, ZSPAN_MAX = 0.09, 0.22
+
+
+def zspan(dur):
+    """샷 길이에 맞춘 확대 폭(긴 샷이 '화면 정지'처럼 보이지 않게)."""
+    return max(ZSPAN_MIN, min(ZSPAN_MAX, ZSPEED * max(0.5, dur)))
 
 
 class Still:
     """그림 한 장의 켄 번즈. u(0~1) -> 프레임."""
 
-    def __init__(self, path, W, H, move):
+    def __init__(self, path, W, H, move, dur=4.0):
         self.W, self.H, self.move = W, H, move
+        self.span = zspan(dur)
         self.B = cover(_imread(path), int(W * K), int(H * K))
 
     def frame(self, u):
         import cv2
-        e = ease(u)
+        e = glide(u)
         W, H = self.W, self.H
         bw, bh = self.B.shape[1], self.B.shape[0]
+        span = self.span
         if self.move == "in":
-            z = 1.0 + (ZMAX - 1.0) * e; dx = 0.0
+            z = 1.0 + span * e; dx = 0.0
         elif self.move == "out":
-            z = ZMAX - (ZMAX - 1.0) * e; dx = 0.0
-        else:
-            z = 1.07; dx = (1 - 2 * e) if self.move == "left" else (2 * e - 1)
+            z = 1.0 + span * (1.0 - e); dx = 0.0
+        else:                                   # 좌우 이동 + 아주 완만한 푸시
+            z = 1.07 + 0.30 * span * e
+            dx = (1 - 2 * e) if self.move == "left" else (2 * e - 1)
         ww, wh = bw / z, bh / z
         cx = bw / 2 + dx * (bw - ww) / 2 * 0.9
         cy = bh / 2
@@ -125,7 +141,7 @@ def render_timeline(slots, out, W, H, fps=30, dissolve=0.4, fade_in=0.5, fade_ou
             if sg["src"]["kind"] == "video":
                 live[i] = Clip(sg["src"]["file"], W, H, sg["e"] - sg["s"], fps, tmpdir)
             else:
-                live[i] = Still(sg["src"]["file"], W, H, sg["src"].get("move", "in"))
+                live[i] = Still(sg["src"]["file"], W, H, sg["src"].get("move", "in"), sg["e"] - sg["s"])
         return live[i]
 
     def get(i, t):
