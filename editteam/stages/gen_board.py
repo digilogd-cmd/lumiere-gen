@@ -79,5 +79,16 @@ def run(P, d):
     G.check("그림 장수 한도", len(bd["shots"]) + len(bd["characters"]) <= int(g["이미지_한도"]),
             f"{len(bd['shots']) + len(bd['characters'])}장", f"≤ {g['이미지_한도']}")
     G.check("줄바꿈 없는 한 문단", all("\n" not in s["prompt"] for s in bd["shots"]), "확인", "한 문단")
+    # 대본에 이름이 나오는 인물이 그 장면 샷에 실제로 들어갔는지(디테일 누락 감지 — 예: '환웅에게 기원' 장면에 환웅이 없음)
+    by_scene = {}
+    for s in bd["shots"]:
+        by_scene.setdefault(s["scene"], set()).update(s.get("chars") or [])
+    miss = []
+    for sc in base["scenes"]:
+        text = " ".join(l["text"] for l in sc["lines"])
+        for c in bd["characters"]:
+            if c.get("name") and c["name"] in text and c["key"] not in by_scene.get(sc["n"], set()):
+                miss.append(f"장면{sc['n']}·{c['name']}")
+    G.check("대본 속 인물이 그 장면에 나오는지", not miss, ", ".join(miss) or "모두 나옴", "누락 없음", hard=False)
     G.finish()
     return {"shots": len(bd["shots"]), "veo": sum(1 for s in bd["shots"] if s["veo"]), "chars": len(bd["characters"])}
