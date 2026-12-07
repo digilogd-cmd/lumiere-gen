@@ -66,7 +66,7 @@ def brain_status():
                 k, v = ln.split("=", 1)
                 env[k.strip()] = bool(v.strip().strip('"'))
     has = lambda k: bool(os.environ.get(k)) or env.get(k, False)
-    return {"claude": bool(shutil.which("claude") or shutil.which("claude.cmd")),
+    return {"claude": bool(__import__("editteam.plat", fromlist=["claude_exe"]).claude_exe()),
             "codex": bool(__import__("editteam.brains.codex", fromlist=["codex_cmd"]).codex_cmd()),
             "openai": has("OPENAI_API_KEY"), "gemini": has("GEMINI_API_KEY"), "local": True}
 

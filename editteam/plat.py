@@ -213,3 +213,39 @@ def doc_to_text(path):
             return None
         return r.stdout.decode("utf-8", "replace") if r.returncode == 0 and r.stdout else None
     return None
+
+
+# ---------------------------------------------------------------- Claude Code 찾기
+def claude_exe():
+    """claude 명령 위치. PATH 에 없으면(데스크톱 앱만 깐 PC, 2026-12-07 사용자 오류 보고) 알려진 설치 자리를 뒤진다.
+    1) PATH  2) 공식 설치기(~/.local/bin)·npm  3) Claude 데스크톱 앱에 든 Claude Code(가장 새 것)."""
+    import glob, shutil
+    for n in ("claude", "claude.cmd", "claude.exe"):
+        p = shutil.which(n)
+        if p:
+            return p
+    home = os.path.expanduser("~")
+    la, ra = os.environ.get("LOCALAPPDATA", ""), os.environ.get("APPDATA", "")
+    if IS_WIN:
+        fixed = [os.path.join(home, ".local", "bin", "claude.exe"), os.path.join(ra, "npm", "claude.cmd"),
+                 os.path.join(home, ".claude", "local", "claude.exe")]
+        pats = [os.path.join(la, "Claude-Data", "*", "claude-code", "*", "*", "claude.exe"),
+                os.path.join(la, "Claude-Data", "*", "claude-code", "*", "claude.exe"),
+                os.path.join(ra, "Claude", "claude-code", "*", "claude.exe"),
+                os.path.join(ra, "Claude", "claude-code", "*", "*", "claude.exe"),
+                os.path.join(la, "Claude", "claude-code", "*", "claude.exe"),
+                os.path.join(la, "Packages", "Claude_*", "LocalCache", "Roaming", "Claude", "claude-code", "*", "claude.exe")]
+    else:
+        fixed = [os.path.join(home, ".local", "bin", "claude"), "/opt/homebrew/bin/claude", "/usr/local/bin/claude",
+                 os.path.join(home, ".claude", "local", "claude")]
+        pats = [os.path.join(home, "Library", "Application Support", "Claude", "claude-code", "*", "claude"),
+                os.path.join(home, "Library", "Application Support", "Claude", "claude-code", "*", "*", "claude")]
+    for p in fixed:
+        if os.path.isfile(p):
+            return p
+    found = [p for pat in pats for p in glob.glob(pat) if os.path.isfile(p)]
+    return max(found, key=os.path.getmtime) if found else None
+
+
+CLAUDE_MISSING = ("Claude Code(claude 명령)를 찾을 수 없습니다. Claude 앱 [Code] 탭에서 이 폴더를 열고 \"설치해 줘\"라고 하면 "
+                  "Claude Code 를 깔고 로그인까지 안내해 드려요(터미널에서 claude 를 한 번 실행해 로그인).")

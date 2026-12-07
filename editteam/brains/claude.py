@@ -6,9 +6,10 @@ import json, os, shutil, subprocess, tempfile
 
 
 def call(cfg, prompt, schema, system=None, read_dirs=None):
-    exe = shutil.which("claude") or shutil.which("claude.cmd")
+    from editteam.plat import claude_exe, CLAUDE_MISSING
+    exe = claude_exe()
     if not exe:
-        raise RuntimeError("Claude Code(claude 명령)를 찾을 수 없습니다. 설치·로그인 후 다시 시도해 주세요.")
+        raise RuntimeError(CLAUDE_MISSING)
     cmd = [exe, "-p", "--output-format", "json", "--json-schema", json.dumps(schema, ensure_ascii=False),
            "--no-session-persistence", "--model", cfg["두뇌"].get("claude_모델", "sonnet")]
     if read_dirs:   # 그림을 봐야 하는 Task(크롭 검수 등): 그 폴더만 읽기 허용

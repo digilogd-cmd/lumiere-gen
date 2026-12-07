@@ -357,7 +357,7 @@ def check_claude(force=False):
     """Claude Code 가 있고 로그인돼서 실제로 답하는지(짧은 시험 호출, 10분 동안은 결과 재사용)."""
     if not force and time.time() - CLAUDE_ST["checked"] < 600 and CLAUDE_ST["ok"] is not None:
         return CLAUDE_ST
-    exe = shutil.which("claude") or shutil.which("claude.cmd")
+    from editteam.plat import claude_exe; exe = claude_exe()
     CLAUDE_ST.update(checked=time.time(), installed=bool(exe))
     if not exe:
         CLAUDE_ST.update(ok=False, msg="Claude Code 가 설치돼 있지 않아요(README.txt 1단계)")
@@ -579,7 +579,7 @@ def chat_worker(project, text):
     dev = dev_mode()
     sid_path = os.path.join(d, "chat_session_dev.txt" if dev else "chat_session.txt")   # 모드마다 다른 대화(권한이 다르므로)
     sid = open(sid_path).read().strip() if os.path.exists(sid_path) else ""
-    exe = shutil.which("claude") or shutil.which("claude.cmd")
+    from editteam.plat import claude_exe; exe = claude_exe()
     if dev:
         try:                            # 코드를 고치기 전에 되돌리기 지점(설정 창 '엔진 관리'에서 되돌림)
             from editteam import layers
