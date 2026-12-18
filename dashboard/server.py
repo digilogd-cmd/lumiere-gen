@@ -321,7 +321,30 @@ async def post_presets(req: Request):
 def get_requests():
     from editteam import requests_box as RB
     from editteam import layers
-    return {"items": RB.items(), "dev": dev_mode(), "team_email": RB.TEAM_EMAIL, "version": (layers.factory_info() or {}).get("version", "")}
+    from editteam import update_check as UC
+    ver = UC.current_version()
+    ver = ("gen-" + ver) if ver else (layers.factory_info() or {}).get("version", "")
+    return {"items": RB.items(), "dev": dev_mode(), "team_email": RB.TEAM_EMAIL, "version": ver, "os": UC.os_label()}
+
+
+@app.get("/api/update")
+def update_info(force: int = 0):
+    """새 버전 알림 — 깃허브 최신 릴리스를 읽기만 한다. 실패해도 조용히 show=false."""
+    try:
+        from editteam.update_check import check
+        return check(force=bool(force))
+    except Exception as e:
+        return {"show": False, "error": str(e)[:200]}
+
+
+@app.post("/api/update/dismiss")
+async def update_dismiss(req: Request):
+    try:
+        d = await req.json()
+        from editteam.update_check import dismiss
+        return {"ok": dismiss(d.get("version"))}
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:200]}
 
 
 @app.post("/api/requests")
