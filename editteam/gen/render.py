@@ -68,33 +68,97 @@ class Still:
 
 
 class Clip:
-    """영상 클립: 구간 길이에 맞춰 속도를 0.7~1.5배로 바꾸고 모자라면 마지막 프레임을 늘린 임시 파일을 만들어 차례로 읽는다."""
+    """영상 클립을 구간 길이에 맞춰 한 장씩 만든다(2026-12-25 새로 씀 — 예전엔 24장/초를 30장/초로 바꾸며 5장마다 같은 그림이 두 번 나와 멈칫했다).
+    - 원본이 넉넉하면 한 장씩 그대로(24->30장이면 1.25배속), 모자라면 0.67배까지 늦추고 그래도 모자라면 마지막 장을 유지.
+    - 장과 장 사이가 필요하면 움직임(광학 흐름)으로 중간 그림을 만든다.
+    - Flow 영상은 12장마다 한 장이 빠져 튀는 것이 있다 -> 그 자리에 중간 그림 하나를 끼운다."""
 
-    def __init__(self, path, W, H, dur, fps, tmpdir):
+    def __init__(self, path, W, H, dur, fps, tmpdir=None):
         import cv2
-        cd = probe_duration(path)
-        f = min(1.5, max(0.7, dur / max(0.1, cd)))
-        self.tmp = os.path.join(tmpdir, f"_clip_{abs(hash((path, dur))) % 10 ** 8}.mp4")
-        vf = (f"setpts={f:.5f}*PTS,fps={fps},scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-              f"tpad=stop_mode=clone:stop_duration={dur + 1:.3f},trim=duration={dur + 0.5:.3f},setsar=1")
-        sh(["ffmpeg", "-y", "-v", "error", "-i", path, "-vf", vf, "-an", "-c:v", "libx264", "-crf", "14", "-preset", "fast", self.tmp],
-           capture_output=True)
-        self.cap = cv2.VideoCapture(self.tmp)
-        self.last = None
-        self.speed = f
+        self.W, self.H = W, H
+        sm = []
+        cap = cv2.VideoCapture(path)
+        while True:
+            ok, fr = cap.read()
+            if not ok:
+                break
+            sm.append(cv2.resize(cv2.cvtColor(fr, cv2.COLOR_BGR2GRAY), (192, 192), interpolation=cv2.INTER_AREA).astype(np.float32))
+        sfps = cap.get(cv2.CAP_PROP_FPS) or 24.0
+        cap.release()
+        if not sm:
+            raise StageError(f"영상 클립을 읽을 수 없습니다: {path}")
+        self.jumps = find_jumps(sm)
+        gaps = [2.0 if i in self.jumps else 1.0 for i in range(len(sm) - 1)]
+        self.pos = np.concatenate([[0.0], np.cumsum(gaps)])          # 고르게 흐르는 시간에서 각 장의 자리
+        M = max(1, int(round(dur * fps)))
+        st = min(1.0, max(self.pos[-1] / max(1, M - 1), sfps / fps / 1.5))
+        self.step = 1.0 if st > 0.97 else st
+        self.speed = self.step * fps / sfps
+        self.cap, self.i, self.n = cv2.VideoCapture(path), -1, 0
+        self.a = self.b = self.fl = None
+        self._read(); self._read()
+
+    def _read(self):
+        ok, fr = self.cap.read()
+        self.a, self.fl = self.b, None
+        if ok:
+            self.b = fr
+        self.i += 1                       # b 의 번호 = i, a = i-1
 
     def next(self):
-        ok, fr = self.cap.read()
-        if ok:
-            self.last = fr
-        return self.last
+        t = min(self.n * self.step, self.pos[-1])
+        self.n += 1
+        while self.i < len(self.pos) - 1 and self.pos[self.i] <= t:
+            self._read()
+        if self.a is None:
+            return cover(self.b, self.W, self.H)
+        p0, p1 = self.pos[self.i - 1], self.pos[self.i]
+        u = (t - p0) / max(1e-6, p1 - p0)
+        if u < 0.04 or u > 0.96:
+            return cover(self.a if u < 0.5 else self.b, self.W, self.H)
+        if self.fl is None:
+            self.fl = flows(self.a, self.b)
+        return cover(between(self.a, self.b, self.fl, u), self.W, self.H)      # 중간 그림은 원본 크기에서 만든다(빠름)
 
     def close(self):
         self.cap.release()
-        try:
-            os.remove(self.tmp)
-        except OSError:
-            pass
+
+
+def find_jumps(small):
+    """규칙적으로(12장 간격) 한 장씩 빠져 움직임이 튀는 자리. small: 작은 회색 프레임들."""
+    d = [float(np.abs(a - b).mean()) for a, b in zip(small, small[1:])]
+    hit = [i for i in range(3, len(d) - 3) if d[i] > 1.35 * max(float(np.median(d[i - 3:i] + d[i + 1:i + 4])), 0.25)]
+    out = set()
+    for ph in range(12):
+        h = [i for i in hit if i % 12 == ph]
+        if len(h) >= 3:
+            out.update(h)
+    return out
+
+
+def flows(a, b):
+    import cv2
+    k = 384 / max(a.shape[:2])
+    g = [cv2.cvtColor(cv2.resize(x, None, fx=k, fy=k, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY) for x in (a, b)]
+    D = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+    h, w = a.shape[:2]
+    return [cv2.resize(D.calc(p, q, None), (w, h), interpolation=cv2.INTER_LINEAR) / k for p, q in (g, g[::-1])]
+
+
+def between(a, b, fl, u):
+    """a 와 b 사이 u(0~1) 자리의 그림. 두 쪽에서 당겨 온 그림이 서로 다르면(가려짐·급한 움직임) 겹치지 않고 가까운 쪽만 쓴다(유령상 막기)."""
+    import cv2
+    h, w = a.shape[:2]
+    u = float(u)
+    X, Y = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+    grid = np.dstack([X, Y])
+    fa = cv2.remap(a, grid - (fl[0] * u).astype(np.float32), None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    fb = cv2.remap(b, grid - (fl[1] * (1 - u)).astype(np.float32), None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    df = cv2.resize(cv2.absdiff(fa, fb), (w // 4, h // 4), interpolation=cv2.INTER_AREA).max(2)
+    bad = cv2.GaussianBlur((df > 24).astype(np.float32), (0, 0), 1.5)
+    al = cv2.GaussianBlur(np.where(bad > 0.35, 0.0 if u < 0.5 else 1.0, u).astype(np.float32), (0, 0), 1)
+    al = cv2.resize(al, (w, h), interpolation=cv2.INTER_LINEAR)
+    return cv2.blendLinear(fa, fb, 1 - al, al)
 
 
 def plan_segments(slots, dissolve):
@@ -178,13 +242,16 @@ def measure_lufs(path):
 DUCK = "threshold=0.02:ratio=9:attack=25:release=450:makeup=1"
 
 
-def mix_voice_music(voice, music, T, lead, level, out, fade_in=2.0, fade_out=3.0):
-    """-> out(48kHz 스테레오 wav, 길이 정확히 T초). music 이 None 이면 목소리만."""
+def mix_voice_music(voice, music, T, lead, level, out, fade_in=2.0, fade_out=3.0, sfx=None):
+    """-> out(48kHz 스테레오 wav, 길이 정확히 T초). music 이 None 이면 목소리(+효과음)만. sfx: 효과음 wav(T초) — 음악만 살짝 비켜 준다."""
+    fx_in = ["-i", sfx] if sfx else []
+    fx_f = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
     lead_ms = int(round(lead * 1000))
     vf = (f"[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,adelay={lead_ms}|{lead_ms},"
           f"apad=whole_dur={T:.3f},atrim=0:{T:.3f}")
     if not music:
-        sh(["ffmpeg", "-y", "-v", "error", "-i", voice, "-filter_complex", vf + ",alimiter=limit=0.95[a]", "-map", "[a]",
+        sh(["ffmpeg", "-y", "-v", "error", "-i", voice, *fx_in, "-filter_complex",
+            vf + (f"[v];[1:a]{fx_f}[x];[v][x]amix=inputs=2:duration=first:normalize=0" if sfx else "") + ",alimiter=limit=0.95[a]", "-map", "[a]",
             "-t", f"{T:.3f}", "-c:a", "pcm_s16le", "-ar", "48000", out], capture_output=True)
         return {"music_gain_db": None}
     vl, ml = measure_lufs(voice), measure_lufs(music)
@@ -193,9 +260,10 @@ def mix_voice_music(voice, music, T, lead, level, out, fade_in=2.0, fade_out=3.0
     fc = (vf + ",asplit=2[voice][key];"
           f"[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=0:{T:.3f},asetpts=N/SR/TB,volume={gain:.2f}dB,"
           f"afade=t=in:st=0:d={fade_in},afade=t=out:st={max(0.0, T - fade_out):.3f}:d={fade_out}[m];"
-          f"[m][key]sidechaincompress={DUCK}[d];"
-          f"[voice][d]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95,atrim=0:{T:.3f}[a]")
-    sh(["ffmpeg", "-y", "-v", "error", "-i", voice, "-stream_loop", "-1", "-i", music, "-filter_complex", fc, "-map", "[a]",
+          + (f"[2:a]{fx_f},asplit=2[x][xk];[m][key]sidechaincompress={DUCK}[d0];[d0][xk]sidechaincompress=threshold=0.02:ratio=3:attack=5:release=250[d];"
+             "[voice][d][x]" if sfx else f"[m][key]sidechaincompress={DUCK}[d];[voice][d]") +
+          f"amix=inputs={3 if sfx else 2}:duration=first:normalize=0,alimiter=limit=0.95,atrim=0:{T:.3f}[a]")
+    sh(["ffmpeg", "-y", "-v", "error", "-i", voice, "-stream_loop", "-1", "-i", music, *fx_in, "-filter_complex", fc, "-map", "[a]",
         "-t", f"{T:.3f}", "-c:a", "pcm_s16le", "-ar", "48000", out], capture_output=True)
     return {"music_gain_db": round(gain, 1), "voice_lufs": vl, "music_lufs": ml}
 

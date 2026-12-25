@@ -18,6 +18,9 @@ def gcfg(cfg):
     g.setdefault("다운로드_폴더", "")
     g.setdefault("디졸브_초", 0.4)
     g.setdefault("음악_크기", 0.42)
+    g.setdefault("효과음", True)
+    g.setdefault("효과음_크기", 1.0)
+    g.setdefault("발음", {})
     g.setdefault("앞_여백_초", 0.6)
     g.setdefault("뒤_여백_초", 2.5)
     return g

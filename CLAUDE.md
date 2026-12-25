@@ -46,7 +46,7 @@
 1. `python -c "from editteam.plat import claude_exe; print(claude_exe())"`(맥은 `.venv/bin/python`) — 경로가 나오면 2로, `None` 이면 설치:
    - 윈도우: PowerShell 에서 `irm https://claude.ai/install.ps1 | iex`
    - 맥: 터미널에서 `curl -fsSL https://claude.ai/install.sh | bash`
-2. 로그인 확인: `echo ok 라고만 답해 | claude -p --tools ""` 가 답을 내면 끝. 로그인 안내가 나오면 **사용자가 직접** 새 터미널에서 `claude` 를 한 번 실행해 브라우저로 로그인하게 안내한다(비밀번호를 대신 넣지 않는다). 설치 직후 명령을 못 찾으면 새 터미널을 연다.
+2. 로그인 확인: `echo ok 라고만 답해 | claude -p --tools ""` 가 답을 내면 끝. 로그인 안내가 나오면 **사용자가 직접** 새 터미널에서 `claude auth login`(윈도우 PowerShell 에서 '스크립트를 실행할 수 없으므로' 라고 막히면 `claude.cmd auth login`)을 한 번 실행해 브라우저로 로그인하게 안내한다(비밀번호를 대신 넣지 않는다). 설치 직후 명령을 못 찾으면 새 터미널을 연다.
 
 ### 공통
 - 크롬에 Claude in Chrome 확장을 깔고, 그 크롬에서 Google Flow·AI Studio·Flow Music 에 로그인하는 것은 사용자가 직접 한다(맥에서 받기 단축키는 Ctrl 대신 ⌘).
@@ -72,6 +72,8 @@
 ## 고치기 (말 → 명령)
 - "3번 장면 대사를 이렇게 바꿔 줘": `python -m editteam gen-revise --name <프로젝트> --scene 3 --text "새 대사"` → 목소리부터 다시(목소리 작업이 다시 생김 — 생성 작업을 다시 해야 함)
 - "S05 그림을 다시 그려 줘": `python -m editteam gen-revise --name <프로젝트> --shot S05a_내용 --prompt "영어 프롬프트 한 문단"` → 그 샷 그림 작업만 다시
+- "이 낱말 발음이 이상해": `gen-revise --name <프로젝트> --say "목자들에게=목짜 들에게"` → 읽는 소리만 바꿔 목소리부터 다시(자막 글자는 그대로)
+- "여기 효과음 바꿔 줘/빼 줘": `gen-revise --name <프로젝트> --sfx "S03a_문=bell"` / `"S03a_문=none"` → 조립부터 다시. 전체 끄기는 설정 `생성.효과음=false`, 자막 움직임 끄기는 `자막.모션=false`
 - 고친 것 모두 지우기: `gen-revise --name <프로젝트> --clear`
 - 디자인(설정 창에서 그림 보고 고르는 것과 같음): "팔레트 C로" `set --name <프로젝트> 디자인.팔레트=C` (A 시그니처 앰버·B 쿨 테크 블루·C 웜 테라코타·D 비비드 팝·E 모노 시네마)
   · "자막 글꼴 주아로" `자막.글꼴=jua` (barun 나눔바른고딕·pretend 프리텐다드·blackhan 검은고딕·jua 주아) · "썸네일 강조색 노랑으로" `썸네일.포인트색=yellow`

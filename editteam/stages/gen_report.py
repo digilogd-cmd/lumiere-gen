@@ -34,7 +34,7 @@ def run(P, d):
          f"- 완성본: {ts_long(fi.get('dur', 0))} ({fi.get('dur', 0):.1f}초) · {fi.get('W')}x{fi.get('H')} · 소리 {fi.get('lufs')} LUFS / 피크 {fi.get('tp')} dBTP",
          f"- 대본 장면 {len(sc.get('scenes', []))}개 · 자막 {fi.get('cards')}줄 · 대본 글자 일치 {al.get('ratio', 0) * 100:.0f}%",
          f"- 컷 {asm.get('cuts')}개(그림 {len([x for x in im.get('images', []) if not x.get('sheet')])}장 · 영상 클립 {len([c for c in vd.get('clips', []) if c.get('file')])}개)"
-         f" · 목소리 {vo.get('dur')}초 · 음악 {mu.get('source')}",
+         f" · 목소리 {vo.get('dur')}초 · 음악 {mu.get('source')} · 효과음 {asm.get('sfx', 0)}개",
          f"- 브라우저 작업: 그림 {len(real('image'))} · 영상 {len(real('video'))} · 목소리 {len(real('voice'))} · 음악 {len(real('music'))} (실제 Flow·AI Studio에서 받은 것)",
          f"- 쓴 크레딧: 영상(Veo) {len(real('video'))}클립 · 음악 {len(real('music'))}곡",
          f"- {brainstats.line(P.dir)}",

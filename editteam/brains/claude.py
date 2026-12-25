@@ -5,6 +5,31 @@
 import json, os, shutil, subprocess, tempfile
 
 
+def login_cmd():
+    """이 PC 에서 그대로 붙여 넣으면 되는 로그인 명령. 윈도우 PowerShell 은 npm 의 claude.ps1 을 막는 일이 많아 .cmd 로 적는다."""
+    from editteam.plat import claude_exe, IS_WIN
+    exe = claude_exe() or "claude"
+    on_path = shutil.which("claude")
+    if on_path:
+        return "claude.cmd auth login" if IS_WIN and shutil.which("claude.cmd") else "claude auth login"
+    return f'& "{exe}" auth login' if IS_WIN else f'"{exe}" auth login'
+
+
+LOGIN_MSG = ("Claude 로그인이 끝났어요(프로그램이 뒤에서 Claude 를 부르는 로그인은 앱 창 로그인과 따로예요). "
+             "터미널(윈도우는 PowerShell)에  {cmd}  를 붙여 넣어 로그인한 뒤 이어 가기를 눌러 주세요. 만들던 것은 그대로 있어요.")
+
+
+class LoginExpired(RuntimeError):
+    pass
+
+
+def _login_check(msg):
+    """로그인 만료를 알아보기 쉬운 한국어로(2026-12-25: 영어 원문만 떠서 엔진 고장처럼 보였다)."""
+    m = (msg or "").lower()
+    if any(w in m for w in ("failed to authenticate", "claude auth login", "not logged in", "please run /login", "oauth token", "invalid api key")):
+        raise LoginExpired(LOGIN_MSG.format(cmd=login_cmd()))
+
+
 def call(cfg, prompt, schema, system=None, read_dirs=None):
     from editteam.plat import claude_exe, CLAUDE_MISSING
     exe = claude_exe()
@@ -23,8 +48,10 @@ def call(cfg, prompt, schema, system=None, read_dirs=None):
     try:
         d = json.loads(txt)
     except ValueError:
+        _login_check(txt + r.stderr.decode("utf-8", "replace"))
         raise RuntimeError(f"Claude 응답을 읽을 수 없습니다: {(txt or r.stderr.decode('utf-8', 'replace'))[-300:]}")
     if d.get("is_error"):
+        _login_check(str(d.get("result")))
         raise RuntimeError(f"Claude 오류: {str(d.get('result'))[:300]}")
     out = d.get("structured_output")
     if out is None:

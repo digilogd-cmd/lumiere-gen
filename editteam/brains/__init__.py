@@ -18,6 +18,16 @@ def pick(cfg, task):
     return (b.get("task별") or {}).get(task) or b.get("기본", "claude")
 
 
+def kit_answer(P, task, inp):
+    """자가 검사 때만: kits/gen_selftest/brain/<task>[_세로].json (없으면 None)."""
+    from ..core import ROOT, jload
+    if not P.meta.get("selftest"):
+        return None
+    d = os.path.join(ROOT, "kits", "gen_selftest", "brain")
+    v = "_세로" if (P.meta.get("gen") or {}).get("vertical") else ""
+    return jload(os.path.join(d, f"{task}{v}.json"), None) or jload(os.path.join(d, f"{task}.json"), None)
+
+
 def run(P, task, inp, log_dir=None, brain=None):
     """P: Project(설정·기록용). 결과 dict. 호출 기록은 log_dir/brain_<task>.json 에 남긴다(비용·시간 비교용)."""
     spec = T.TASKS[task]
@@ -53,6 +63,14 @@ def run(P, task, inp, log_dir=None, brain=None):
         except Exception as e:  # 두뇌 프로그램 자체 오류(로그인 만료 등)
             err = f"{type(e).__name__}: {e}"
             out = None
+            if type(e).__name__ == "LoginExpired":    # 다시 불러도 같다 — 바로 안내(자가 검사는 저장된 답으로 엔진만 끝까지 시험)
+                kit = kit_answer(P, task, inp)
+                if kit is not None:
+                    P.ev.log(f"Claude 로그인이 끝나 있어 {task} 는 저장된 시험 답으로 진행(엔진만 검사)", "warn")
+                    P.meta["selftest_kit_brain"] = True
+                    return kit
+                from ..core import StageError
+                raise StageError(str(e))
         if not err:
             break
         errors.append(err)

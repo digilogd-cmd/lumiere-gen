@@ -9,7 +9,7 @@ from ..core import ROOT, Project, jdump, jload, probe_duration, probe_video, use
 
 KIT = os.path.join(ROOT, "kits", "gen_selftest")
 RESULT = os.path.join(ROOT, "_보관", "자가검사_gen.json")
-CLEAN = ("브라우저_작업.json", "생성_수정.json", "결과_요약.md", "검문소.md")
+CLEAN = ("gen_03_board/board.json", "브라우저_작업.json", "생성_수정.json", "결과_요약.md", "검문소.md")
 CLEAN_DIRS = ("gen_04_images/images", "gen_04_images/받은", "gen_06_video/video", "gen_06_video/받은", "gen_07_voice/voice",
               "gen_07_voice/받은", "gen_09_music/music", "gen_09_music/받은", "완성")
 
@@ -28,6 +28,7 @@ def one(name, vertical):
     for pat in ("gen_10_assemble/*.mp4", "gen_10_assemble/*.wav", "gen_11_final/*.mp4", "gen_12_thumbs/*.jpg", "gen_07_voice/*.wav"):
         for f in glob.glob(os.path.join(P.dir, *pat.split("/"))):
             os.remove(f)
+    P.meta.pop("selftest_kit_brain", None)
     P.meta.update({"gen": {"topic": "", "script_path": os.path.join(KIT, "대본.md"), "length": 75, "style": "따뜻한 수채화풍 일러스트",
                            "speakers": 1, "vertical": vertical, "fixtures": os.path.join(KIT, "fixtures")},
                    "mode": "gen", "upload": "never", "selftest": True, "settings_at_start": user_settings()})
@@ -63,6 +64,8 @@ def one(name, vertical):
         if fi.get("lufs") is None or abs(float(fi["lufs"]) + 11) > 1.0:
             bad.append(f"음량이 기준에서 벗어남({fi.get('lufs')} LUFS)")
     soft = sum(1 for _, it in all_gates(P) for x in it if not x["ok"] and not x.get("hard", True))
+    if P.meta.get("selftest_kit_brain"):
+        info["note"] = "Claude 로그인이 끝나 있어 두뇌 답은 저장된 것으로 시험함(엔진은 정상 검사) — Claude 로그인 필요"
     return dict(info, ok=not bad, problems=bad, soft_warns=soft, final=os.path.relpath(out, ROOT).replace(os.sep, "/") if not bad else None)
 
 

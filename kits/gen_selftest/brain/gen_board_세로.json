@@ -1,0 +1,195 @@
+{
+ "style_header": "Warm hand-painted watercolor illustration with soft wet-on-wet washes, visible paper grain, gentle ink-line edges and a muted ochre, amber, sepia and dusty-blue palette, loose brushwork with bleeding pigment edges. NOT photorealistic, NOT 3D render.",
+ "characters": [
+  {
+   "key": "AUGUSTE",
+   "name": "오귀스트",
+   "look": "Man in his early 30s, tall and slim build, oval face, neatly combed short dark brown hair, full dark brown mustache, wearing a charcoal grey three-piece suit with a white high collar shirt and a black bow tie"
+  },
+  {
+   "key": "LOUIS",
+   "name": "루이",
+   "look": "Young man in his late 20s, medium build, round youthful clean-shaven face, wavy light chestnut hair parted at the side, wearing a rust-brown wool jacket over a cream waistcoat with a loosely knotted dark green necktie and rolled-up shirt sleeves"
+  }
+ ],
+ "shots": [
+  {
+   "id": "S01a_리옹_공장",
+   "scene": 1,
+   "chars": [],
+   "people": 0,
+   "scene_desc": "A large 1890s photographic plate factory with brick walls and tall chimney in Lyon, France, seen at warm dawn with a cobblestone street in front.",
+   "camera": "Extreme wide shot, slightly low angle, centered symmetrical composition",
+   "lighting": "Soft golden morning light, amber and dusty blue haze",
+   "emotion": "",
+   "no_text": true,
+   "veo": false,
+   "motion": "",
+   "weight": 1,
+   "label": "1895년 리옹의 사진 건판 공장 전경"
+  },
+  {
+   "id": "S01b_두_형제",
+   "scene": 1,
+   "chars": [
+    "AUGUSTE",
+    "LOUIS"
+   ],
+   "people": 2,
+   "scene_desc": "The two brothers stand side by side in front of the factory entrance, facing the viewer.",
+   "camera": "Medium shot, eye level, 50mm lens, both centered",
+   "lighting": "Soft diffused morning light, warm ochre tones",
+   "emotion": "Eyes calm and steady, brows relaxed, lips forming a faint proud smile.",
+   "no_text": true,
+   "veo": false,
+   "motion": "",
+   "weight": 1,
+   "label": "공장 앞에 선 오귀스트와 루이"
+  },
+  {
+   "id": "S02a_멈춘_사진",
+   "scene": 2,
+   "chars": [
+    "LOUIS"
+   ],
+   "people": 1,
+   "scene_desc": "In a workshop, he holds up a single glass photographic plate to the window light, looking at a frozen still image of a street.",
+   "camera": "Medium close-up, shallow depth of field, centered",
+   "lighting": "Soft window light from the side, cool blue with warm amber fill",
+   "emotion": "Eyes narrow thoughtfully at the plate, brows slightly knitted, lips pressed in longing.",
+   "no_text": true,
+   "veo": false,
+   "motion": "",
+   "weight": 1,
+   "label": "유리 건판 속 멈춘 순간을 바라보는 루이"
+  },
+  {
+   "id": "S02b_흐르는_시간",
+   "scene": 2,
+   "chars": [],
+   "people": 0,
+   "scene_desc": "A dreamy view of a sunlit Lyon riverside street where blurry carriages and walkers drift past and pocket-watch gears float in the air.",
+   "camera": "Wide shot, soft focus with motion blur, centered vanishing point",
+   "lighting": "Hazy golden backlight, dreamy amber and rose",
+   "emotion": "",
+   "no_text": true,
+   "veo": false,
+   "motion": "",
+   "weight": 1,
+   "label": "흘러가는 시간의 이미지"
+  },
+  {
+   "id": "S03a_밤의_실험실",
+   "scene": 3,
+   "chars": [
+    "AUGUSTE",
+    "LOUIS"
+   ],
+   "people": 2,
+   "scene_desc": "At night in a cluttered laboratory, the brothers lean over a workbench lit by an oil lamp, tinkering with a small metal film-pulling mechanism.",
+   "camera": "Medium wide shot, slightly high angle, centered",
+   "lighting": "Low-key lamplight, Rembrandt lighting, deep indigo shadows with warm orange glow",
+   "emotion": "Eyes wide and focused on the mechanism, brows raised, lips parted in quiet excitement.",
+   "no_text": true,
+   "veo": false,
+   "motion": "",
+   "weight": 1,
+   "label": "밤 실험실에서 장치를 만지는 형제"
+  },
+  {
+   "id": "S03b_장치_클로즈업",
+   "scene": 3,
+   "chars": [],
+   "people": 0,
+   "scene_desc": "A close view of the small claw mechanism pulling a strip of perforated film frame by frame, brass gears gleaming.",
+   "camera": "Extreme close-up, insert shot, macro feel",
+   "lighting": "Warm lamp glow with rim highlights on brass, dark background",
+   "emotion": "",
+   "no_text": true,
+   "veo": false,
+   "motion": "",
+   "weight": 1,
+   "label": "필름을 끌어당기는 작은 장치"
+  },
+  {
+   "id": "S03c_시네마토그래프",
+   "scene": 3,
+   "chars": [
+    "LOUIS"
+   ],
+   "people": 1,
+   "scene_desc": "He cranks the wooden box camera-projector and its beam of light throws a glowing moving image on the laboratory wall.",
+   "camera": "Medium shot, three-quarter angle, light beam crossing the frame",
+   "lighting": "Dark room with a bright projector beam, warm gold against deep blue",
+   "emotion": "Eyes widen and glint at the wall, brows lift, mouth breaks into a delighted smile.",
+   "no_text": true,
+   "veo": false,
+   "motion": "",
+   "weight": 1,
+   "label": "상자를 돌려 벽에 영상을 비추는 루이"
+  },
+  {
+   "id": "S04a_공장_문_앞",
+   "scene": 4,
+   "chars": [
+    "AUGUSTE",
+    "LOUIS"
+   ],
+   "people": 2,
+   "scene_desc": "In the morning outside the factory gate, the brothers set a wooden cinematograph box on a tripod facing the open double doors.",
+   "camera": "Medium wide shot, over-the-shoulder from behind them, centered",
+   "lighting": "Bright soft daylight, warm yellow and pale blue sky",
+   "emotion": "Eyes fixed on the gate, brows steady, lips tight with anticipation.",
+   "no_text": true,
+   "veo": false,
+   "motion": "",
+   "weight": 1,
+   "label": "공장 문 앞에 상자를 세운 형제"
+  },
+  {
+   "id": "S04b_쏟아지는_노동자",
+   "scene": 4,
+   "chars": [],
+   "people": 14,
+   "scene_desc": "Factory workers in long skirts and caps pour out through the open gate, a cyclist, a small dog and smiling women walking toward the camera.",
+   "camera": "Wide shot, eye level, deep perspective, centered gate",
+   "lighting": "Bright natural daylight, warm earth tones with soft shadows",
+   "emotion": "Faces relaxed, eyes bright, mouths curved in easy smiles.",
+   "no_text": true,
+   "veo": true,
+   "motion": "Static camera with a very slow push in as workers, a cyclist and a dog stream out of the gate toward the viewer.",
+   "weight": 2,
+   "label": "문을 열고 쏟아져 나오는 노동자들"
+  },
+  {
+   "id": "S05a_카페_지하",
+   "scene": 5,
+   "chars": [],
+   "people": 30,
+   "scene_desc": "A crowded Parisian cafe basement in December 1895, seated spectators in dark coats and hats facing a white wall with a glowing projected image of people walking.",
+   "camera": "High angle from the back of the room, wide, centered beam",
+   "lighting": "Low-key dark room, glowing projector light, warm gold and deep indigo",
+   "emotion": "Faces turned upward, eyes wide, mouths open in awe.",
+   "no_text": true,
+   "veo": true,
+   "motion": "Gentle slow dolly forward over the audience as the projected light flickers and spectators lean forward and raise their hands in amazement.",
+   "weight": 1,
+   "label": "카페 지하에서 벽을 바라보는 관객들"
+  },
+  {
+   "id": "S06a_영화의_시작",
+   "scene": 6,
+   "chars": [],
+   "people": 0,
+   "scene_desc": "A single beam of projector light cuts through darkness, with a film strip unrolling into the distance and tiny silhouettes of workers walking along the frames.",
+   "camera": "Wide shot, low angle, centered beam leading upward",
+   "lighting": "Glowing golden light against deep navy, soft bloom",
+   "emotion": "",
+   "no_text": true,
+   "veo": false,
+   "motion": "",
+   "weight": 1,
+   "label": "한 줄기 빛에서 이어지는 영화의 역사"
+  }
+ ]
+}

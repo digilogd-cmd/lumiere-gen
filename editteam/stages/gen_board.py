@@ -9,7 +9,7 @@ from ..core import jdump, jload
 from ..gates import Gate
 from ..gen import plan
 from ..gen.common import brief, gcfg, sdir
-from ..gen.prompts import shot_prompt
+from ..gen.prompts import fix_header, sheet_prompt, shot_prompt, style_kind, video_prompt
 
 LABEL = "콘티"
 VERSION = 1
@@ -38,9 +38,15 @@ def run(P, d):
            "n_shots_hi": n + 2, "veo_max": veo_max, "veo_n": min(veo_max, max(1, round(total / 30))), "img_max": int(g["이미지_한도"])}
     P.ev.log(f"콘티 만드는 중(두뇌 gen_board) — 샷 {inp['n_shots_lo']}~{inp['n_shots_hi']}개, 영상 클립 {inp['veo_n']}개")
     bd = brains.run(P, "gen_board", inp, log_dir=d)
-    sh = bd["style_header"].strip()
-    if "photorealistic" not in sh.lower():
-        sh += " NOT photorealistic, NOT 3D render."
+    prev = jload(os.path.join(d, "board.json"), {}) or {}
+    v = prev.get("v", 1) if prev.get("shots") else 2       # 예전 판으로 시작한 프로젝트는 그때 문장 그대로(받은 그림·영상을 다시 받지 않게)
+    if v >= 2:
+        sh = fix_header(bd["style_header"], b["style"])
+        bd.update(v=v, look=style_kind(b["style"]))
+    else:
+        sh = bd["style_header"].strip()
+        if "photorealistic" not in sh.lower():
+            sh += " NOT photorealistic, NOT 3D render."
     bd["style_header"] = sh
     ov = overrides(P)
     nv = 0
@@ -56,6 +62,11 @@ def run(P, d):
                 s["prompt"] = sh + " " + s["prompt"]
             s["edited"] = True
             P.ev.log(f"샷 {s['id']} 프롬프트를 사람이 고친 문장으로")
+        if v >= 2 and s.get("veo"):
+            s["video_prompt"] = video_prompt(bd, s)
+    if v >= 2:
+        for c in bd["characters"]:
+            c["sheet_prompt"] = sheet_prompt(bd, c, b["aspect"])
     jdump(bd, os.path.join(d, "board.json"))
     L = [f"# 콘티 — {base['title']}", "", f"화풍: {b['style']} · {b['aspect']} · 샷 {len(bd['shots'])}개 · 영상(Veo) {sum(1 for s in bd['shots'] if s['veo'])}개", "",
          "## 스타일 머리말(모든 프롬프트 맨 앞)", sh, "", "## 인물"]

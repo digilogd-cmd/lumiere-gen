@@ -9,7 +9,8 @@ from ..core import jdump, jload, probe_duration
 from ..gates import Gate
 from ..gen.common import brief, gcfg, sdir
 from ..gen.plan import board
-from ..gen.render import MOVES, mix_voice_music, render_timeline
+from ..gen import sfx as SX
+from ..gen.render import measure_lufs, MOVES, mix_voice_music, render_timeline
 
 LABEL = "조립"
 VERSION = 1
@@ -20,7 +21,8 @@ MIN_CUT = 1.6
 
 def inputs(P):
     g = gcfg(P.cfg)
-    return [g["디졸브_초"], g["음악_크기"], g["앞_여백_초"], g["뒤_여백_초"]]
+    return [g["디졸브_초"], g["음악_크기"], g["앞_여백_초"], g["뒤_여백_초"], g["효과음"], g["효과음_크기"],
+            (jload(P.p("생성_수정.json"), {}) or {}).get("sfx")]
 
 
 def plan_cuts(scenes, shots, lead, T, vids):
@@ -79,16 +81,28 @@ def run(P, d):
     mi = jload(os.path.join(sdir(P, "gen_music"), "music.json"), {})
     music = os.path.join(ROOT, mi["file"]) if mi.get("file") else None
     mix = os.path.join(d, "mix.wav")
-    P.ev.progress(85, "목소리 + 음악(덕킹)")
-    mres = mix_voice_music(voice, music, T, lead, float(g["음악_크기"]), mix)
+    fx, events = None, []
+    if g["효과음"]:
+        cl = [{"s": s, "e": e, "shot": src["shot"]} for s, e, src in slots]
+        events = SX.plan(cl, {x["id"]: x for x in bd["shots"]}, title_at=0.5, over=(jload(P.p("생성_수정.json"), {}) or {}).get("sfx"))
+        fx = os.path.join(d, "sfx.wav")
+        SX.render(events, T, fx, ref_lufs=measure_lufs(voice) or -20.0, level=float(g["효과음_크기"]))
+        P.ev.log("효과음 " + (", ".join(f"{e['t']:.1f}초 {e['name']}" for e in events) or "없음"))
+    jdump(events, os.path.join(d, "sfx.json"))
+    P.ev.progress(85, "목소리 + 음악(덕킹) + 효과음")
+    mres = mix_voice_music(voice, music, T, lead, float(g["음악_크기"]), mix, sfx=fx)
     vd_, ad_ = probe_duration(out), probe_duration(mix)
     jdump({"T": T, "lead": lead, "tail": tail, "voice_dur": round(vdur, 3), "video_dur": round(vd_, 3), "audio_dur": round(ad_, 3), "mix": mres,
-           "cuts": len(slots)}, os.path.join(d, "assemble.json"))
+           "cuts": len(slots), "sfx": len(events)}, os.path.join(d, "assemble.json"))
     P.ev.output("gen_assemble", P.rel(out), f"{vd_:.1f}초 · 컷 {len(slots)}개")
     G = Gate(P, "gen_assemble", d)
     G.check("영상·소리 길이 차", abs(vd_ - ad_) <= 0.1, f"영상 {vd_:.2f}초 / 소리 {ad_:.2f}초", "≤ 0.1초")
     G.check("끝 잘림 없음(목소리가 영상 안에 다 들어감)", ad_ >= lead + vdur - 0.05 and vd_ >= lead + vdur - 0.05,
             f"목소리 끝 {lead + vdur:.2f}초 / 영상 {vd_:.2f}초", "목소리 끝 ≤ 영상 길이")
     G.check("한 컷 최소 길이", min(e - s for s, e, _ in slots) >= MIN_CUT - 0.3, f"{min(e - s for s, e, _ in slots):.1f}초", f"≥ {MIN_CUT}초", hard=False)
+    if events:
+        vl = measure_lufs(voice) or -20.0
+        G.check("효과음이 말보다 작음(피크)", all(e["peak_db"] <= vl + 8 for e in events), f"가장 큰 것 {max(e['peak_db'] for e in events):.0f} dBFS",
+                f"≤ {vl + 8:.0f} dBFS", hard=False)
     G.finish()
     return {"T": T, "cuts": len(slots)}

@@ -17,6 +17,36 @@ def kind(ch):
     return k if k and k.lower() not in ("person", "human", "man", "woman") else "person"
 
 
+REAL_TAIL = ("Real unretouched photograph look: natural available light, true-to-life slightly muted colors, realistic everyday "
+             "imperfections, crisp modern camera. NOT glossy, NOT HDR, NOT oversaturated, no glowing effects.")
+ONE_TAKE = ("One single continuous unbroken take from the first frame to the last: no cuts, no dissolves, no crossfades, no morphing "
+            "transitions, no new objects or people appearing.")
+
+
+def style_kind(*texts):
+    """화풍 말 -> 'photo'(실사 사진) | '3d'(피규어·입체) | 'art'(그림). 실사·3D 기획에 'NOT photorealistic' 을 붙이던 것을 막는다(2026-11-27)."""
+    t = " ".join(x or "" for x in texts).lower()
+    t = re.sub(r"not (a )?(photo[- ]?realistic|3d( render)?|photograph)", "", t)
+    if re.search(r"photo[- ]?real|photograph|실사|사진|다큐|live[- ]action|film still", t):
+        return "photo"
+    if re.search(r"\b3d\b|3차원|입체|피규어|figurine|clay|클레이|resin|레진|miniature|미니어처", t):
+        return "3d"
+    return "art"
+
+
+def fix_header(header, style):
+    """스타일 머리말 끝맺음: 그림체면 실사 금지, 실사·3D면 그 금지 문장을 빼 준다."""
+    k = style_kind(style)
+    h = re.sub(r"\s+", " ", header or "").strip()
+    if k == "art":
+        return h if "photorealistic" in h.lower() else h + " NOT photorealistic, NOT 3D render."
+    h = re.sub(r",?\s*NOT (a )?photo-?realistic,?", "", h, flags=re.I)
+    if k == "3d":
+        h = re.sub(r",?\s*NOT (a )?3D( render)?,?", "", h, flags=re.I)
+    h = re.sub(r"\s+([.,])", r"\1", h).strip(" ,.")
+    return h if h.endswith(".") else h + "."
+
+
 def one_line(s):
     s = re.sub(r"\s+", " ", s or "").strip()
     return s.replace("white background", "plain warm paper background")
@@ -43,6 +73,8 @@ def shot_prompt(board, shot, aspect):
     chars = {c["key"]: c for c in board.get("characters", [])}
     refs = [chars[k] for k in shot.get("chars", []) if k in chars]
     parts = [board["style_header"]]
+    if shot.get("must_show"):              # 시트와 다른 소품 위치·착용 상태는 맨 앞에서 못박아야 먹는다(2026-11-26 돋보기)
+        parts.append("IMPORTANT: " + shot["must_show"].strip().rstrip(".") + ".")
     if refs:
         keep = " ".join(x for x in (KEEP_ANIMAL if any(kind(c) != "person" for c in refs) else "",
                                     KEEP_FACE if any(kind(c) == "person" for c in refs) else "") if x)
@@ -69,19 +101,32 @@ def shot_prompt(board, shot, aspect):
     parts.append(shot["lighting"].rstrip(".") + ".")
     if shot.get("no_text", True):
         parts.append(NO_TEXT)
+    if board.get("look") == "photo":
+        parts.append(REAL_TAIL)
     parts.append(frame_word(aspect) + ".")
     return one_line(" ".join(parts))
 
 
 def video_prompt(board, shot):
+    if board.get("v", 1) >= 2:              # 한 컷 문장을 맨 앞에(2026-12-11: 이게 없으면 중간에 화면이 겹쳐 녹는다)
+        must = f" {shot['must_show'].strip().rstrip('.')}." if shot.get("must_show") else ""
+        return one_line(f"{ONE_TAKE} {shot['motion'].rstrip('.')}.{must} Keep the exact look, colors, proportions, clothes and character designs "
+                        f"of the first frame; faces stay identical; every object keeps its number and shape. Gentle natural motion. {NO_TEXT} No camera shake.")
     return one_line(f"{shot['motion'].rstrip('.')}. Keep the exact art style, colors and character designs of the first frame; "
                     f"faces stay identical. Gentle natural motion, no sudden cuts, no morphing. {NO_TEXT} No camera shake.")
 
 
-def voice_text(scenes, speakers):
+def say(text, table):
+    """성우가 읽을 글만 소리 나는 대로 바꾼다(자막은 원래 글자 그대로). table: {"목자들에게": "목짜 들에게"}"""
+    for a in sorted(table or {}, key=len, reverse=True):
+        text = text.replace(a, table[a])
+    return text
+
+
+def voice_text(scenes, speakers, table=None):
     """AI Studio Text 모드에 그대로 붙여 넣을 글: 'Speaker 1: 대사' 줄(장면 사이 빈 줄 없음 — 빈 줄은 Composer가 블록을 나눔)."""
     out = []
     for s in scenes:
         for l in s["lines"]:
-            out.append(f"Speaker {int(l['speaker'])}: {l['text'].strip()}")
+            out.append(f"Speaker {int(l['speaker'])}: {say(l['text'].strip(), table)}")
     return "\n".join(out)

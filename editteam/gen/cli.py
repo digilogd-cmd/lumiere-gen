@@ -35,6 +35,8 @@ def add_subparsers(sub):
     gj.add_argument("--file", default="", help="받은 파일 경로(latest = 크롬 다운로드 폴더의 가장 최근 파일)")
     gj.add_argument("--fail", default="", help="실패 표시할 작업 id")
     gj.add_argument("--note", default="", help="실패 이유·메모")
+    gj.add_argument("--prompt", default="", help="실제로 쓴 프롬프트를 기록만(다시 만들기 안 됨)")
+    gj.add_argument("--no-wm", action="store_true", help="워터마크 지우기 건너뛰기(이미 깨끗한 파일)")
     gj.add_argument("--start", default="", help="진행 중으로 표시할 작업 id")
     gj.add_argument("--reset", default="", help="다시 대기로 돌릴 작업 id")
     gj.add_argument("--downloads", action="store_true", help="크롬 다운로드 폴더의 최근 파일 보기")
@@ -44,6 +46,8 @@ def add_subparsers(sub):
     gv.add_argument("--text", default="", help="그 장면의 새 대사(줄바꿈은 \\n)")
     gv.add_argument("--shot", default="", help="샷 id 예) S05a_형제_공장")
     gv.add_argument("--prompt", default="", help="그 샷의 새 프롬프트(영어 한 문단)")
+    gv.add_argument("--say", default="", help="성우가 읽을 소리만 바꾸기: \"목자들에게=목짜 들에게\" (자막 글자는 그대로, = 뒤를 비우면 지움)")
+    gv.add_argument("--sfx", default="", help="샷 효과음 바꾸기: \"S03a_문=bell\" / \"S03a_문=none\" (= 뒤를 비우면 자동으로)")
     gv.add_argument("--clear", action="store_true", help="고친 것 모두 지우기(처음 두뇌 답으로)")
     gv.add_argument("--no-run", action="store_true", help="반영만 하고 실행하지 않음")
 
@@ -103,7 +107,13 @@ def jobs_cmd(a):
                 if not rec:
                     raise StageError("크롬 다운로드 폴더에서 최근 파일을 못 찾았습니다. --file 로 경로를 주세요")
                 f = rec[0]
-            j = J.done(P, a.done, os.path.abspath(f), note=a.note)
+                import time
+                old = (time.time() - os.path.getmtime(f)) / 60
+                if old > 15:                     # 예전 파일을 집는 사고 막기(2026-11-27)
+                    raise StageError(f"가장 최근 파일이 {old:.0f}분 전 것입니다({os.path.basename(f)}). 방금 받은 파일이 맞으면 --file 에 경로를 적어 주세요")
+            j = J.done(P, a.done, os.path.abspath(f), wm=not a.no_wm, note=a.note, prompt=a.prompt)
+            if j.get("같은파일"):
+                print(f"⚠ 이 파일은 {', '.join(j['같은파일'])} 에 등록한 것과 똑같습니다 — 다른 그림을 잘못 받은 것 아닌지 확인하세요")
             print(f"완료 등록: {j['id']} ← {f}\n  → {j['받은파일']} (워터마크: {j['워터마크']})\n  크롬 다운로드 폴더 원본: {j.get('다운로드_정리', '-')}")
         elif a.fail:
             j = J.fail(P, a.fail, a.note or "실패", limit=lim)
@@ -134,6 +144,25 @@ def revise_cmd(a):
     if a.shot:
         rv.setdefault("shots", {})[a.shot] = a.prompt
         print(f"샷 {a.shot} 프롬프트를 바꿉니다 → 그 샷 그림 작업만 다시")
+    if a.sfx and "=" in a.sfx:                 # 잘못 적은 이름은 조용히 넘어가지 않게 먼저 막는다
+        from .sfx import KINDS
+        x, y = (t.strip() for t in a.sfx.split("=", 1))
+        ids = [t["id"] for t in (jload(P.p("gen_03_board", "board.json"), {}) or {}).get("shots") or []]
+        if y and y != "none" and y not in KINDS:
+            raise SystemExit("효과음 종류: none, " + ", ".join(f"{k}({v[2]})" for k, v in KINDS.items()))
+        if ids and x not in ids:
+            raise SystemExit(f"'{x}' 샷이 없어요. 샷: " + ", ".join(ids))
+    for key, val in (("say", a.say), ("sfx", a.sfx)):
+        if val and "=" not in val:
+            raise SystemExit(f"--{key} 는 '왼쪽=오른쪽' 모양으로 적어 주세요")
+        if val:
+            x, y = (t.strip() for t in val.split("=", 1))
+            if not x:
+                raise SystemExit(f"--{key}: = 왼쪽이 비었어요")
+            rv.setdefault(key, {}).pop(x, None)
+            if y:
+                rv[key][x] = y
+            print(f"{'읽는 소리' if key == 'say' else '효과음'}: {x} → {y or '(되돌림)'}" + (" — 목소리부터 다시" if key == "say" else " — 조립부터 다시"))
     jdump(rv, P.p("생성_수정.json"))
     P.ev.emit(type="revise", gen=rv)
     if a.no_run:

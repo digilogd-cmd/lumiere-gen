@@ -2,7 +2,7 @@
 """생성형 ⑧ 맞춰 보기: 목소리가 확정된 뒤 받아쓰기(faster-whisper)로 단어 시각을 얻고, 대본 글자를 그 시각에 붙인다
 (게이트 make_srt.py 강제정렬 방식 — 받아쓰기는 시간이 정확하고 대본은 글자가 정확. 시간을 추정하지 않는다).
 -> 자막 카드(마침표 빼기 등 subs.tidy_cards), 장면 경계 시각(컷 배치의 기준)."""
-import difflib, os, re
+import difflib, math, os, re
 from ..core import jdump, jload
 from ..gates import Gate
 from ..gen.common import brief, sdir
@@ -23,22 +23,46 @@ def norm(s):
     return re.sub(r"[^가-힣0-9a-zA-Z]", "", s or "")
 
 
+def hangul_num(s):
+    """받아쓰기가 숫자로 적은 것을 한글 읽기로(1895 -> 천팔백구십오). 발음 비교에만 쓴다."""
+    def one(m):
+        out, n = "", m.group(0).lstrip("0") or "0"
+        if len(n) > 8:
+            return m.group(0)
+        for gi, g in enumerate([n[max(0, len(n) - 4 * (i + 1)):len(n) - 4 * i] for i in range((len(n) + 3) // 4)]):
+            t = "".join(("" if c == "1" and u else "영일이삼사오육칠팔구"[int(c)]) + u for c, u in zip(g, ["천", "백", "십", ""][4 - len(g):]) if c != "0")
+            out = (("" if t == "일" and gi else t) + ("만" if gi and t else "")) + out
+        return out or "영"
+    return re.sub(r"\d+", one, re.sub(r"(?<=\d),(?=\d)", "", s or ""))
+
+
+UNITS = re.compile(r"^(년|월|일|초|분|시|시간|명|개|번|살|원|장|편|권|마리|가지|퍼센트|미터|킬로|것|수|때|줄|채|뿐|적|만에|동안|안|뒤|전)(\b|[은는이가을를에의도만,.!?]|$)")
+
+
 def split_cards(text, maxc):
-    """대본 한 줄 -> 자막 카드(문장 끝에서 끊고, 길면 쉼표·띄어쓰기 가운데에서)."""
+    """대본 한 줄 -> 자막 카드. 문장 끝에서 끊고, 길면 띄어쓰기에서만 고르게 나눈다(쉼표 뒤를 좋아하고,
+    '오십 / 초'처럼 숫자와 단위·의존 명사가 갈라지거나 한두 글자만 떨어지는 것은 피한다)."""
     out = []
     for sent in [x.strip() for x in re.findall(r"[^.!?…]+[.!?…]*", text) if x.strip()]:
-        stack = [sent]
-        while stack:
-            t = stack.pop(0)
-            if len(t) <= maxc:
-                out.append(t); continue
-            mid = len(t) / 2
-            marks = [i for i, c in enumerate(t) if c == "," and 4 <= i <= len(t) - 4] or \
-                    [i for i, c in enumerate(t) if c == " " and 4 <= i <= len(t) - 4]
-            if not marks:
-                out.append(t); continue
-            i = min(marks, key=lambda x: abs(x - mid))
-            stack[0:0] = [t[:i + 1].strip(), t[i + 1:].strip()]
+        w = sent.split()
+        if len(sent) <= maxc or len(w) < 2:
+            out.append(sent); continue
+        tgt = len(sent) / math.ceil(len(sent) / (maxc * 0.92))
+        best = [(0.0, None)] + [(1e9, None)] * len(w)
+        for e in range(1, len(w) + 1):
+            for b in range(e - 1, -1, -1):
+                L = len(" ".join(w[b:e]))
+                if L > maxc and b < e - 1:
+                    break
+                c = best[b][0] + ((L - tgt) / tgt) ** 2 + 0.15 + (2.0 if L <= 3 else 0)
+                if e < len(w):
+                    c += (1.5 if UNITS.match(w[e]) else 0) - (0.35 if w[e - 1].endswith(",") else 0)
+                if c < best[e][0]:
+                    best[e] = (c, b)
+        cut, e = [], len(w)
+        while e:
+            b = best[e][1]; cut.append(" ".join(w[b:e])); e = b
+        out += cut[::-1]
     return out
 
 
@@ -80,13 +104,22 @@ def run(P, d):
     segs = transcribe(model, w16, P.cfg["받아쓰기"]["언어"])
     words = [{"s": w["s"], "e": w["e"], "w": w["w"].strip()} for s in segs for w in s["words"] if w["w"].strip()]
     jdump(segs, os.path.join(d, "words.json"))
-    maxc = 16 if b["vertical"] else int(P.cfg["자막"].get("한줄최대", 34))
+    maxc = 12 if b["vertical"] else int(P.cfg["자막"].get("한줄최대", 34))
     pieces, owner = [], []
     for s in sc["scenes"]:
         for l in s["lines"]:
             for c in split_cards(l["text"], maxc):
                 pieces.append(c); owner.append(s["n"])
     spans, ratio = align(words, pieces)
+    odd = []                                                   # 성우가 다르게 읽은 것 같은 줄(발음·낱말 바뀜) — 사람이 들어 볼 곳
+    for p, sp in zip(pieces, spans):
+        heard = " ".join(w["w"] for w in words if sp and w["s"] >= sp[0] - 0.05 and w["e"] <= sp[1] + 0.05)
+        r = difflib.SequenceMatcher(None, norm(p), norm(hangul_num(heard)), autojunk=False).ratio() if sp else 0
+        if r < 0.8:
+            odd.append({"대본": p, "들림": heard or "(안 들림)", "초": round(sp[0], 1) if sp else None, "일치": round(r, 2)})
+    jdump(odd, os.path.join(d, "발음_확인.json"))
+    for o in odd[:8]:
+        P.ev.log(f"발음 확인: {o['초']}초 대본 '{o['대본']}' → 들림 '{o['들림']}'", "warn")
     vdur = jload(os.path.join(vd, "voice.json"), {}).get("dur") or (words[-1]["e"] if words else 0)
     # 못 맞춘 카드는 앞뒤 사이에 글자 수 비례로 끼운다
     i = 0
@@ -117,6 +150,8 @@ def run(P, d):
     for c in cards:
         c["fs"], c["fe"] = int(c["s"] * FPS), max(int(c["s"] * FPS) + 1, int(round(c["e"] * FPS)))
     log = subs.tidy_cards(cards, words, P.cfg, FPS)
+    for c in cards:
+        c["text"] = c["text"].rstrip(", ")          # 줄 끝 쉼표는 화면에서 군더더기
     for m in log:
         P.ev.log("자막 다듬기: " + m)
     scenes = []
@@ -131,6 +166,8 @@ def run(P, d):
     P.ev.output("gen_align", P.rel(srt), f"자막 {len(cards)}줄 · 대본 일치 {ratio * 100:.0f}%")
     G = Gate(P, "gen_align", d)
     G.check("대본 글자 일치율", ratio >= 0.9, f"{ratio * 100:.0f}%", "≥ 90%", hard=False)
+    G.check("다르게 들린 줄 없음(들어 보고, 틀렸으면 gen-revise --say \"글자=소리\")", not odd,
+            "; ".join(f"{o['초']}초 {o['대본'][:14]}→{o['들림'][:14]}" for o in odd[:3]) or "0줄", "0줄", hard=False)
     G.check("장면마다 시각", len(scenes) == len(sc["scenes"]), f"{len(scenes)}/{len(sc['scenes'])}", "전부")
     G.check("장면 순서", all(a["s"] <= b_["s"] for a, b_ in zip(scenes, scenes[1:])), "확인", "시간 순")
     G.check(f"자막 한 줄 최대 {maxc}자", max((len(c["text"]) for c in cards), default=0) <= maxc + 2,

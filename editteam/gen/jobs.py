@@ -5,6 +5,7 @@
   Claude: python -m editteam gen-jobs --name <프로젝트>  로 남은 일을 보고, 브라우저_플레이북.md 대로 Flow·AI Studio에서 만든 뒤
           --done <id> --file <받은 파일>  로 등록(이때 이미지·영상은 워터마크를 지워 제자리에 둔다) -> run --name 으로 이어 간다.
 상태: 대기 → 진행 → 완료 / 실패(다시 할 것) / 포기(재시도 한도를 넘음 — 단계가 대체 방법을 씀) / 취소(콘티에서 빠짐)"""
+import re
 import glob, os, shutil, time
 
 from ..core import StageError, jdump, jload, now
@@ -21,8 +22,27 @@ def path(P):
     return P.p(FILE)
 
 
+def _here(P, f):
+    """작업 폴더를 복사하거나 옮겼으면 목록에 옛 폴더 주소가 남아 있다 -> 지금 폴더 안의 같은 자리로 바꾼다(옛 폴더의 파일을 덮어쓰지 않게)."""
+    if not isinstance(f, str) or not f:
+        return f
+    m = re.search(r"[\\/](gen_\d\d_[^\\/]+[\\/].+)$", f)
+    if not m:
+        return f
+    new = os.path.join(P.p(), *re.split(r"[\\/]", m.group(1)))
+    return f if os.path.normcase(os.path.abspath(f)) == os.path.normcase(os.path.abspath(new)) else new
+
+
 def load(P):
-    return jload(path(P), {"project": P.name, "jobs": []})
+    data = jload(path(P), {"project": P.name, "jobs": []})
+    for j in data["jobs"]:
+        for k in ("받을위치", "받은파일", "원본파일"):
+            if j.get(k):
+                j[k] = _here(P, j[k])
+        for r in j.get("레퍼런스") or []:
+            if isinstance(r, dict) and r.get("파일"):
+                r["파일"] = _here(P, r["파일"])
+    return data
 
 
 def save(P, data):
@@ -100,24 +120,26 @@ def _wm_image(src, dst):
     """Flow 그림 오른쪽 아래 ✦ 워터마크를 지우고 PNG로(gen/tools/wm_clean.py — 게이트 역산 방식 + 새 투명도 지도 + 테두리 메우기)."""
     from .tools.wm_clean import clean
     p = clean(src, dst)
-    return f"제거함(역산+테두리, x{p['x']} y{p['y']} 세기 {p['gain']})" if p else "그림이 작아 그대로"
+    return (f"제거함(역산+테두리, 오른쪽에서 {p['edge'][0]}px·아래에서 {p['edge'][1]}px, 세기 {p['gain']})" if p else
+            "못 찾음(원본 그대로) — 오른쪽 아래를 눈으로 확인할 것")
 
 
 def _wm_video(src, dst):
     """Flow 영상(Veo) 워터마크: ① 시작 그림에 박혀 있던 ✦(카메라를 따라 움직임) ② 오른쪽 맨 아래 'Veo' 글자(고정).
-    둘 다 오른쪽·아래 끝 10% 띠 안에 있어서(720p 실측: ✦ 가운데 91·93px, 'Veo' 글자 끝 37px) 그 띠를 잘라 내고 원래 크기로 되돌린다.
+    둘 다 오른쪽·아래 끝 띠 안에 있어서 그 띠를 잘라 내고 원래 크기로 되돌린다. 띠는 12%(2026-12-25: Omni 의 새 ✦ 는 긴 변의 88.7% 자리에서
+    시작해 예전 10% 로는 별이 남았다 — 1280x720 x1135~1185, 720x1280 y1136~1184, 1080x1920 y1698~1788).
     역산(그림 방식)은 영상에서 어두운 별 자국·덜 지워짐이 생겼고, delogo(게이트 wm_remove_video)는 흐린 네모가 남았다(2026-10-08 비교)."""
     from ..core import probe_video, run as sh
     w, h, _ = probe_video(src)
-    vf = f"crop=floor(iw*0.9/2)*2:floor(ih*0.9/2)*2:0:0,scale={w}:{h}:flags=lanczos,setsar=1"
+    vf = f"crop=floor(iw*0.88/2)*2:floor(ih*0.88/2)*2:0:0,scale={w}:{h}:flags=lanczos,setsar=1"
     sh(["ffmpeg", "-y", "-v", "error", "-i", src, "-vf", vf, "-c:v", "libx264", "-crf", "16", "-preset", "fast", "-pix_fmt", "yuv420p",
         "-c:a", "copy", dst], capture_output=True)
     if not os.path.exists(dst) or os.path.getsize(dst) < 1000:
         raise StageError(f"영상 워터마크 제거 실패: {src}")
-    return "제거함(오른쪽·아래 10% 잘라 냄 — ✦·Veo 글자)"
+    return "제거함(오른쪽·아래 12% 잘라 냄 — ✦·Veo 글자)"
 
 
-def done(P, jid, src, wm=True, note=""):
+def done(P, jid, src, wm=True, note="", prompt=""):
     """받은 파일을 제자리로(원본은 '받은/' 폴더에 복사, 쓸 파일은 받을위치) + 이미지·영상은 워터마크 제거."""
     data = load(P)
     j = get(data, jid)
@@ -149,10 +171,10 @@ def done(P, jid, src, wm=True, note=""):
             shutil.copy2(raw, dst); mark = note or "필요 없음"
     else:
         from ..core import run as sh
-        if os.path.splitext(raw)[1] == os.path.splitext(dst)[1]:
-            shutil.copy2(raw, dst)
-        else:
-            sh(["ffmpeg", "-y", "-v", "error", "-i", raw, dst], capture_output=True)
+        # wav 도 늘 새로 쓴다 — AI Studio 가 주는 wav 는 머리표(초당 바이트)가 틀려 구간을 자르면 엉뚱한 곳이 잘렸다(2026-12-01)
+        sh(["ffmpeg", "-y", "-v", "error", "-i", raw] + (["-c:a", "pcm_s16le"] if dst.lower().endswith(".wav") else []) + [dst], capture_output=True)
+        if not os.path.exists(dst) or os.path.getsize(dst) < 1000:
+            raise StageError(f"받은 소리 파일을 읽을 수 없습니다: {src}")
         mark = "해당 없음"
     import re
     flow_name = re.sub(r"_\d{14}$", "", os.path.splitext(os.path.basename(src))[0]).replace("_", " ")   # Flow가 붙인 제목(에셋 패널 이름)
@@ -160,10 +182,19 @@ def done(P, jid, src, wm=True, note=""):
               "Flow이름": flow_name, "메모": note or j.get("메모", "")})
     # 크롬 다운로드 폴더에 받은 원본은 작업 폴더('받은/')로 복사가 끝났으니 지운다(2026-10-09: 다운로드 폴더에 쌓이지 않게).
     # 다운로드 폴더 안의 파일만 지우고, 시험 파일·다른 곳에서 가져온 파일은 그대로 둔다.
+    if prompt:                       # 실제로 쓴 프롬프트는 기록만(작업 내용은 안 바꿈 — 바꾸면 다 끝난 그림이 다시 '대기'가 됐다, 2026-12-22)
+        j["실제_프롬프트"] = prompt
+    same = [x["id"] for x in data["jobs"] if x is not j and x["종류"] == kind and x["상태"] == "완료" and _same(x.get("원본파일"), raw)] if wm else []
+    j["같은파일"] = same
     j["다운로드_정리"] = _remove_download(P, src, raw)
     save(P, data)
     P.ev.emit(type="gen_job", id=jid, state="완료", kind=kind, file=P.rel(dst))
     return j
+
+
+def _same(a, b):
+    import filecmp
+    return bool(a and os.path.isfile(a) and os.path.abspath(a) != os.path.abspath(b) and filecmp.cmp(a, b, shallow=False))
 
 
 def _remove_download(P, src, raw):

@@ -27,7 +27,7 @@ def image_specs(P):
     specs, sheets = [], {}
     for i, c in enumerate(bd.get("characters", [])):
         jid = f"sheet_{c['key']}"
-        pr = sheet_prompt(bd, c, b["aspect"])
+        pr = c.get("sheet_prompt") or sheet_prompt(bd, c, b["aspect"])
         sheets[c["key"]] = {"id": jid, "name": c["name"], "file": os.path.join(out_dir, f"_시트_{c['key']}.png"), "sig": h(pr)}
         specs.append({"id": jid, "종류": "image", "도구": "flow", "장면": None, "샷": f"_시트_{c['key']}", "순서": i + 1,
                       "설명": f"캐릭터 시트 — {c['name']}({c['key']}). 이후 샷에서 레퍼런스로 붙인다(새 업로드 아님: Flow 라이브러리에 남은 이 생성 그림)",
@@ -53,12 +53,17 @@ def video_specs(P):
     for k, s in enumerate([s for s in bd["shots"] if s.get("veo")][:lim]):
         specs.append({"id": f"vid_{s['id']}", "종류": "video", "도구": "flow", "장면": s["scene"], "샷": s["id"], "순서": 100 + k,
                       "설명": f"그림 -> 영상(Veo). 시작 프레임 = 샷 {s['id']} 그림. " + s.get("label", ""),
-                      "프롬프트": video_prompt(bd, s),
+                      "프롬프트": s.get("video_prompt") or video_prompt(bd, s),
                       "레퍼런스": [{"이름": f"샷 {s['id']} 그림(시작 프레임 — Flow 라이브러리의 그 생성 그림)", "작업": f"img_{s['id']}",
                                   "파일": os.path.join(img_dir, f"{s['id']}.png")}],
                       "레퍼런스_작업": [[f"img_{s['id']}", h(s["prompt"])]], "먼저": [f"img_{s['id']}"], "화면비": brief(P)["aspect"],
                       "부가": {"크레딧": "영상 1클립(한도 안에서)"}, "받을위치": os.path.join(out_dir, f"{s['id']}.mp4")})
     return specs
+
+
+def say_table(P):
+    """읽는 소리 표: 설정 생성.발음(늘 쓰는 것) + 이 프로젝트에서 고친 것(gen-revise --say "글자=소리")."""
+    return {**(gcfg(P.cfg).get("발음") or {}), **((jload(P.p("생성_수정.json"), {}) or {}).get("say") or {})}
 
 
 def voice_sessions(scenes):
@@ -78,17 +83,18 @@ def voice_sessions(scenes):
 def voice_specs(P):
     b, sc = brief(P), script(P)
     voices = gcfg(P.cfg)["화자_목소리"]
+    old = (board(P) or {}).get("v", 1) < 2          # 예전 판으로 시작한 프로젝트는 작업 내용을 바꾸지 않는다(받은 것을 다시 받게 됨)
     out_dir = os.path.join(sdir(P, "gen_voice"), "voice")
     specs = []
     for i, ss in enumerate(voice_sessions(sc["scenes"]), 1):
         who = sorted({l["speaker"] for s in ss for l in s["lines"]})
         specs.append({"id": f"voice_{i}", "종류": "voice", "도구": "aistudio", "장면": None, "샷": None, "순서": 200 + i,
                       "설명": f"내레이션 {i}번 묶음 (화자 {', '.join(map(str, who))}) — Text 모드에 통째로 붙여넣고 Composer 로 전환",
-                      "프롬프트": voice_text(ss, b["speakers"]), "레퍼런스": [], "레퍼런스_작업": [], "먼저": [], "화면비": None,
-                      "부가": {"모델": "gemini-3.1-flash-tts-preview (Temperature 1)",
+                      "프롬프트": voice_text(ss, b["speakers"], say_table(P)), "레퍼런스": [], "레퍼런스_작업": [], "먼저": [], "화면비": None,
+                      "부가": {"모델": "gemini-3.1-flash-tts-preview (Temperature 1)" if old else "화면에 나오는 기본 Gemini TTS(2026-12 기준 3.8 Flash)",
                              "목소리": ", ".join(f"Speaker {w} = {voices[(w - 1) % len(voices)]}" for w in who),
                              "Scene(장면 설명)": f"{sc['title']} — 차분하고 따뜻한 다큐멘터리 내레이션",
-                             "Director's note": "비워 둠(채우면 톤이 바뀜 — 게이트 확정)", "주소": "https://aistudio.google.com/generate-speech (project= 붙이지 말 것)"},
+                             "Director's note": "비워 둠(채우면 톤이 바뀜 — 게이트 확정)" if old else "비워 두거나 'crisp, clear articulation of every syllable' 정도만(빠르게 시키면 낱말이 뭉개짐)", "주소": "https://aistudio.google.com/generate-speech (project= 붙이지 말 것)"},
                       "받을위치": os.path.join(out_dir, f"voice_{i}.wav")})
     return specs
 

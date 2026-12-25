@@ -4,6 +4,8 @@
   스타일 머리말·인물 외형·인원수·글자 금지를 빼먹는 일이 없게(지침서 §6, 스킬 ai-visual-prompt-craft 3원칙)."""
 import difflib, json, re
 
+from .prompts import style_kind
+
 SYSTEM = ("당신은 한국어 이야기·설명 영상을 기획하는 베테랑 연출가입니다. 내레이션 대본, 장면 나누기, 샷(그림) 설계를 합니다. "
           "사용자가 준 대본이 있으면 내용을 바꾸지 않습니다. 실존 인물·역사는 확실한 사실만 쓰고 지어내지 않습니다. "
           "답은 요청한 JSON 형식으로만 합니다.")
@@ -82,13 +84,22 @@ CAMERAS = ["Extreme wide shot", "Wide shot", "Medium wide shot", "Medium shot", 
            "Low angle", "High angle", "Bird's eye view", "Over-the-shoulder shot", "Dutch angle", "Insert shot"]
 
 
+def header_rule(inp):
+    k = style_kind(inp["style"])
+    if k == "photo":
+        return '실사 사진 화풍이다 — 카메라·렌즈·빛·색감을 실제 촬영 용어로. "NOT photorealistic" 같은 말은 넣지 말 것.'
+    if k == "3d":
+        return '입체(3D·피규어·클레이) 화풍이다 — 재질·표면·조명을 구체적으로. "NOT photorealistic", "NOT 3D render" 는 넣지 말 것.'
+    return '화풍·질감·색감을 실제 미술 용어로, 끝에 "NOT photorealistic, NOT 3D render" 포함.'
+
+
 def p_board(inp):
     sc = "\n".join(f"[장면 {s['n']}] {s['heading']} (약 {s['sec']:.0f}초)\n" + "\n".join(f"  - {l['text']}" for l in s["lines"])
                    for s in inp["scenes"])
     return f"""아래 내레이션 대본으로 **샷(그림) 목록**을 설계해 주세요. 그림은 Google Flow(이미지 모델)로 만들고, 영상은 이 그림들을 이어 붙여 만듭니다.
 화풍: {inp['style']} / 화면: {inp['aspect']} / 전체 {inp['length']:.0f}초
 
-1) style_header: 모든 그림 프롬프트 맨 앞에 붙일 영어 화풍 고정 문장(1~2문장). 화풍·질감·색감을 실제 미술 용어로, 끝에 "NOT photorealistic, NOT 3D render" 포함.
+1) style_header: 모든 그림 프롬프트 맨 앞에 붙일 영어 화풍 고정 문장(1~2문장). {header_rule(inp)}
 2) characters: 반복해서 나오는 인물(0~4명). key 는 영어 대문자(예: AUGUSTE), name 은 한국어 이름,
    look 은 영어로 **겉모습 구조만**(나이·체형·얼굴형·머리 모양과 색·수염·옷과 색·소품) — 감정·피곤함 같은 말은 넣지 않음(얼굴이 변함).
    두 인물이 헷갈리지 않게 머리·수염·옷 색을 확실히 다르게.
@@ -104,6 +115,11 @@ def p_board(inp):
    - no_text: 간판·신문·라벨·종이처럼 글자가 생길 소재가 있으면 true(그림 속 한글·영어 글자는 깨져 나옴).
    - veo: 움직이는 영상 클립으로 만들 핵심 샷이면 true — 정확히 {inp['veo_n']}개(영상 크레딧 한도 {inp['veo_max']}). 움직임이 의미 있는 샷(사람·기계·군중이 움직임)으로.
    - motion: veo 샷만, 영어 한 문장 — 카메라 움직임(slow dolly in, gentle pan left 등) + 무엇이 어떻게 움직이는지. 아니면 빈 문자열.
+     · 한 클립에 동작은 하나만. 공·병처럼 둥근 물건은 굴리지 말고 제자리에서 흔들리게(굴리면 부품이 둘로 늘어남).
+     · 멀리 있는 작은 얼굴에서 얼굴 클로즈업으로 다가가지 말 것(다른 사람이 됨). 뒤로 물러나는 샷은 머리부터 신발까지 보이는 그림에서 시작.
+   - must_show: 캐릭터 시트와 **다르게** 보여야 하는 소품 위치·착용 상태가 있을 때만 영어 한 문장(예: her glasses are pushed up on top of her head, her eyes are bare). 없으면 빈 문자열.
+   - 포장·병·책·상자는 scene_desc 에 plain unbranded(무지)라고 쓸 것(안 쓰면 가짜 상표 글자가 찍힘).
+   - 소리가 나는 동작(문을 연다, 시계, 비, 발걸음, 책장을 넘긴다)이 있으면 scene_desc 에 그 동사를 분명히 쓸 것(효과음을 그 낱말로 고름).
    - weight: 장면 안에서 이 샷이 차지할 시간 비율(1=보통, 2=두 배).
    - label: 한국어 한 줄 설명(콘티에 표시).
 4) 인물 일관성: 같은 인물은 같은 key 로. 사진 재현이 아니라 그림체.
@@ -122,7 +138,7 @@ S_BOARD = {"type": "object", "properties": {
         "id": {"type": "string"}, "scene": {"type": "integer"}, "chars": {"type": "array", "items": {"type": "string"}},
         "people": {"type": "integer"}, "scene_desc": {"type": "string"}, "camera": {"type": "string"}, "lighting": {"type": "string"},
         "emotion": {"type": "string"}, "no_text": {"type": "boolean"}, "veo": {"type": "boolean"}, "motion": {"type": "string"},
-        "weight": {"type": "number"}, "label": {"type": "string"}},
+        "weight": {"type": "number"}, "label": {"type": "string"}, "must_show": {"type": "string"}},
         "required": ["id", "scene", "chars", "people", "scene_desc", "camera", "lighting", "emotion", "no_text", "veo", "motion", "weight", "label"]}}},
     "required": ["style_header", "characters", "shots"]}
 
@@ -161,7 +177,7 @@ def v_board(out, inp):
         return f"영상(veo) 샷이 {nv}개 — 한도 {inp['veo_max']}개 이하로"
     if inp["veo_n"] and nv == 0:
         return f"영상(veo) 샷을 {inp['veo_n']}개 골라 주세요"
-    if "photorealistic" not in out.get("style_header", "").lower():
+    if style_kind(inp["style"]) == "art" and "photorealistic" not in out.get("style_header", "").lower():
         return "style_header 끝에 NOT photorealistic 을 넣어 주세요"
     return None
 
